@@ -1,9 +1,11 @@
 """Client de l'API Cinéma (https://api-cinema.com), réduit à nos besoins.
 
-* une requête par cinéma et par semaine (``POST /v1/showtimes/search``)
-* filtrage des séances Dolby Cinema côté client (``format == "DOLBY"``)
-* cache local pour ne jamais dépenser le quota hebdomadaire inutilement
-* erreurs traduites en messages lisibles par une personne non technique
+* séances Dolby Cinema de plusieurs cinémas en un appel (forfait Pro : filtres
+  ``format`` et liste de ``cinemaId``), sinon un cinéma à la fois avec tri local ;
+* repérage par la salle Dolby quand le cinéma ne publie pas le format ;
+* cache local et synchronisation incrémentale (``updatedSince``) pour ne jamais
+  dépenser le quota hebdomadaire inutilement ;
+* erreurs traduites en messages lisibles par une personne non technique.
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ import hashlib
 import json
 import os
 import time as _time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -24,7 +27,9 @@ KEYRING_SERVICE = "AVP Schedule"
 KEYRING_USER = "api-cinema"
 ENV_KEY = "AVP_API_CINEMA_KEY"
 DOLBY = "DOLBY"
-CACHE_TTL_SECONDS = 24 * 3600
+CACHE_TTL_SECONDS = 24 * 3600  # au-delà : relecture complète
+FRESH_SECONDS = 30 * 60  # en deçà : cache utilisé tel quel, aucune requête
+MAX_CINEMAS_PER_CALL = 50
 # Coût observé d'une semaine complète pour un multiplexe avec l'offre gratuite
 # (pages de 50 séances) : environ 9 requêtes.
 REQUESTS_PER_CINEMA_FREE = 9
@@ -33,11 +38,18 @@ REQUESTS_PER_CINEMA_FREE = 9
 class ApiError(Exception):
     """Erreur avec un message destiné à l'utilisateur final."""
 
-    def __init__(self, message: str, *, detail: str = "", retryable: bool = True):
+    def __init__(self, message: str, *, detail: str = "", retryable: bool = True,
+                 status: int | None = None):
         super().__init__(message)
         self.message = message
         self.detail = detail
         self.retryable = retryable
+        self.status = status
+
+    @property
+    def plan_required(self) -> bool:
+        """Fonction réservée à un forfait supérieur (filtres Pro)."""
+        return self.status == 403 and "plan_required" in self.detail
 
 
 @dataclass
@@ -52,6 +64,9 @@ class ApiShowtime:
     format: str
     movie: dict[str, Any]
     movie_id: str
+    room: str | None = None
+    id: str = ""
+    cinema_id: str = ""
 
 
 @dataclass
@@ -115,6 +130,8 @@ class ApiCinemaClient:
             )
         self.cache_dir = cache_dir
         self.quota = Quota()
+        self.requests = 0  # requêtes envoyées par ce client (affichées à l'utilisateur)
+        self.pro: bool | None = None  # filtres Pro disponibles ? (découvert au premier appel)
         self._http = httpx.Client(
             base_url=base_url,
             headers={"Authorization": f"Bearer {api_key}", "Accept": "application/json"},
@@ -127,6 +144,7 @@ class ApiCinemaClient:
 
     # -- bas niveau --
     def _request(self, method: str, path: str, **kw) -> dict[str, Any]:
+        self.requests += 1
         try:
             resp = self._http.request(method, path, **kw)
         except httpx.TimeoutException as e:
@@ -140,11 +158,17 @@ class ApiCinemaClient:
                 detail=repr(e),
             ) from e
         self._read_quota(resp)
+        if resp.status_code == 403 and "plan_required" in resp.text:
+            raise ApiError(
+                "Cette fonction demande un forfait supérieur du service des séances.",
+                detail=resp.text[:500], retryable=False, status=403,
+            )
         if resp.status_code in (401, 403):
             raise ApiError(
                 "La clé d'API est refusée. Vérifiez-la dans les Paramètres.",
                 detail=resp.text[:500],
                 retryable=False,
+                status=resp.status_code,
             )
         if resp.status_code == 429:
             raise ApiError(
@@ -166,28 +190,6 @@ class ApiCinemaClient:
             if v and v.isdigit():
                 setattr(self.quota, attr, int(v))
 
-    # -- cache --
-    def _cache_path(self, key: str) -> Path | None:
-        if not self.cache_dir:
-            return None
-        h = hashlib.sha1(key.encode()).hexdigest()[:20]
-        return self.cache_dir / f"{h}.json"
-
-    def _cached(self, key: str) -> Any | None:
-        p = self._cache_path(key)
-        if p and p.exists() and _time.time() - p.stat().st_mtime < CACHE_TTL_SECONDS:
-            try:
-                return json.loads(p.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                return None
-        return None
-
-    def _store(self, key: str, data: Any) -> None:
-        p = self._cache_path(key)
-        if p:
-            p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-
     # -- haut niveau --
     def check_key(self) -> Quota:
         """Vérifie la clé avec une requête légère et renvoie le quota."""
@@ -195,63 +197,253 @@ class ApiCinemaClient:
         return self.quota
 
     def search_cinemas(self, query: str, country: str = "FR", limit: int = 20) -> list[ApiCinema]:
-        """Cinémas dont le nom contient ``query``, puis ceux de la ville ``query``.
+        """Cinémas dont le nom ou la commune contient les mots de ``query`` (sans accents)."""
+        data = self._request("POST", "/v1/cinemas/search",
+                             json={"q": query, "country": country, "limit": limit})
+        return [ApiCinema.from_api(c) for c in data.get("data", [])]
 
-        Certains cinémas sont enregistrés sous un nom court (ex. « Pathe » à
-        Massy) : la recherche par ville les retrouve.
+    def cinema_rooms(self, cinema_id: str, day: date) -> list[tuple[str, str, int]]:
+        """Salles d'un cinéma sur une journée : (salle, format, nombre de séances).
+
+        Sert à repérer la salle Dolby Cinema d'un site (une seule requête).
         """
-        found: dict[str, ApiCinema] = {}
-        for body in ({"q": query, "country": country, "limit": limit},
-                     {"city": query.strip().title(), "country": country, "limit": limit}):
-            try:
-                data = self._request("POST", "/v1/cinemas/search", json=body)
-            except ApiError as e:
-                if not found and not e.retryable:
-                    raise
-                continue
-            for c in data.get("data", []):
-                found.setdefault(c["id"], ApiCinema.from_api(c))
-        return list(found.values())
+        rows, _ = self._paginate({"cinemaId": cinema_id, "from": f"{day:%Y-%m-%d}T04:00",
+                                  "to": f"{day + timedelta(days=1):%Y-%m-%d}T04:00",
+                                  "include": [], "limit": 1000})
+        count: dict[tuple[str, str], int] = {}
+        for r in rows:
+            if r.get("room"):
+                k = (r["room"], r.get("format") or "")
+                count[k] = count.get(k, 0) + 1
+        return sorted(((room, fmt, n) for (room, fmt), n in count.items()),
+                      key=lambda x: (x[1] != DOLBY, x[0]))
 
-    def week_showtimes(
-        self, cinema_id: str, week_start: date, *, force: bool = False
-    ) -> list[ApiShowtime]:
-        """Toutes les séances Dolby Cinema d'un cinéma, du mercredi au mardi.
+    def _paginate(self, body: dict[str, Any]) -> tuple[list[dict], str | None]:
+        rows: list[dict] = []
+        synced = None
+        while True:
+            data = self._request("POST", "/v1/showtimes/search", json=body)
+            meta = data.get("meta") or {}
+            synced = synced or meta.get("syncedAt")
+            rows.extend(data.get("data", []))
+            nxt = meta.get("nextCursor")
+            if not nxt:
+                return rows, synced
+            body = {**body, "cursor": nxt}
 
-        La fenêtre va jusqu'au mercredi suivant 04:00 pour inclure les séances
-        de nuit du mardi.
+    def dolby_week(
+        self,
+        targets: list[DolbyTarget],
+        week_start: date,
+        *,
+        force: bool = False,
+        progress: Callable[[str], None] | None = None,
+    ) -> dict[str, list[ApiShowtime] | ApiError]:
+        """Séances Dolby Cinema de plusieurs cinémas pour une semaine (7 jours).
+
+        Économie de requêtes, du plus au moins économe :
+
+        1. cache local récent (moins de 30 min) : aucune requête ;
+        2. cache plus ancien (moins de 24 h) : synchronisation incrémentale
+           (``updatedSince``) — seulement ce qui a changé ;
+        3. sinon : lecture groupée (50 cinémas par appel, filtre ``format=DOLBY``
+           pour les cinémas repérés par format) ;
+        4. si le forfait ne permet pas ces filtres : lecture cinéma par cinéma,
+           tri côté application.
+
+        Renvoie, pour chaque cinéma, ses séances Dolby, ou l'erreur rencontrée.
         """
         frm = f"{week_start:%Y-%m-%d}T04:00"
         to = f"{week_start + timedelta(days=7):%Y-%m-%d}T04:00"
-        cache_key = f"showtimes|{cinema_id}|{frm}|{to}"
-        rows = None if force else self._cached(cache_key)
-        if rows is None:
-            rows = []
-            body: dict[str, Any] = {
-                "cinemaId": cinema_id, "from": frm, "to": to,
-                "include": ["movie"], "limit": 1000,
-            }
-            while True:
-                data = self._request("POST", "/v1/showtimes/search", json=body)
-                rows.extend(data.get("data", []))
-                nxt = (data.get("meta") or {}).get("nextCursor")
-                if not nxt:
-                    break
-                body = {**body, "cursor": nxt}
-            self._store(cache_key, rows)
-        out = []
-        for s in rows:
-            if s.get("format") != DOLBY:
-                continue
-            out.append(
-                ApiShowtime(
-                    starts_at=datetime.fromisoformat(s["startsAt"]),
-                    format=s["format"],
-                    movie=s.get("movie") or {},
-                    movie_id=s.get("movieId") or (s.get("movie") or {}).get("id", ""),
-                )
-            )
-        return out
+        cache = ShowtimeCache(self.cache_dir, frm, to)
+        results: dict[str, list[ApiShowtime] | ApiError] = {}
+        now = _time.time()
+
+        for by_room in (False, True):
+            group = [t for t in targets if t.by_room == by_room]
+            fresh, incremental, full = [], [], []
+            for t in group:
+                entry = cache.get(t)
+                age = now - entry["fetched_at"] if entry else None
+                if entry and not force and age < FRESH_SECONDS:
+                    fresh.append(t)
+                elif entry and not force and age < CACHE_TTL_SECONDS and entry.get("synced_at"):
+                    incremental.append(t)
+                else:
+                    full.append(t)
+            if progress and (incremental or full):
+                progress(f"{len(incremental) + len(full)} cinéma(s) à interroger")
+
+            for batch in _chunks(incremental, MAX_CINEMAS_PER_CALL):
+                if self.pro is False:
+                    full.extend(batch)
+                    continue
+                since = min(cache.get(t)["synced_at"] for t in batch)
+                try:
+                    rows, synced = self._paginate(self._body(batch, frm, to, by_room, since=since))
+                except ApiError as e:
+                    if e.plan_required:
+                        self.pro = False
+                        full.extend(batch)
+                        continue
+                    _fail(results, batch, e)
+                    continue
+                self.pro = True
+                for t in batch:
+                    entry = cache.get(t)
+                    for r in rows:
+                        if r.get("cinemaId") == t.cinema_id:
+                            if r.get("removedAt") or not t.selects(r):
+                                entry["rows"].pop(r["id"], None)
+                            else:
+                                entry["rows"][r["id"]] = r
+                    cache.put(t, entry["rows"], synced or entry["synced_at"])
+
+            for batch in _chunks(full, MAX_CINEMAS_PER_CALL):
+                if self.pro is not False:
+                    try:
+                        rows, synced = self._paginate(self._body(batch, frm, to, by_room))
+                        self.pro = True
+                        for t in batch:
+                            mine = {r["id"]: r for r in rows if r.get("cinemaId") == t.cinema_id and t.selects(r)}
+                            cache.put(t, mine, synced)
+                        continue
+                    except ApiError as e:
+                        if not e.plan_required:
+                            _fail(results, batch, e)
+                            continue
+                        self.pro = False
+                # Forfait sans filtres : un cinéma à la fois, tri côté application.
+                for t in batch:
+                    try:
+                        rows, synced = self._paginate({"cinemaId": t.cinema_id, "from": frm, "to": to,
+                                                       "include": ["movie"], "limit": 1000})
+                    except ApiError as e:
+                        _fail(results, [t], e)
+                        continue
+                    cache.put(t, {r["id"]: r for r in rows if t.selects(r)}, synced)
+
+            for t in group:
+                if t.cinema_id in results:
+                    continue
+                entry = cache.get(t)
+                rows = entry["rows"].values() if entry else []
+                results[t.cinema_id] = sorted((_to_showtime(r) for r in rows), key=lambda s: s.starts_at)
+        return results
+
+    def _body(self, batch: list[DolbyTarget], frm: str, to: str, by_room: bool,
+              since: str | None = None) -> dict[str, Any]:
+        ids = [t.cinema_id for t in batch]
+        body: dict[str, Any] = {"cinemaId": ids if len(ids) > 1 else ids[0], "from": frm, "to": to,
+                                "include": ["movie"], "limit": 1000}
+        if not by_room:
+            body["format"] = [DOLBY]
+        if since:
+            body["updatedSince"] = since
+        return body
+
+    # Compatibilité : un seul cinéma, repéré par le format.
+    def week_showtimes(self, cinema_id: str, week_start: date, *, force: bool = False) -> list[ApiShowtime]:
+        res = self.dolby_week([DolbyTarget(cinema_id)], week_start, force=force)[cinema_id]
+        if isinstance(res, ApiError):
+            raise res
+        return res
+
+
+def _chunks(items: list, n: int):
+    for i in range(0, len(items), n):
+        yield items[i:i + n]
+
+
+def _fail(results: dict, batch: list, err: ApiError) -> None:
+    if not err.retryable:
+        raise err  # clé refusée, quota atteint : inutile de continuer
+    for t in batch:
+        results[t.cinema_id] = err
+
+
+def _to_showtime(r: dict) -> ApiShowtime:
+    movie = r.get("movie") or {}
+    return ApiShowtime(
+        starts_at=datetime.fromisoformat(r["startsAt"]),
+        format=r.get("format") or "",
+        movie=movie,
+        movie_id=r.get("movieId") or movie.get("id", ""),
+        room=r.get("room"),
+        id=r.get("id", ""),
+        cinema_id=r.get("cinemaId", ""),
+    )
+
+
+def normalize_room(room: str | None) -> str:
+    return " ".join((room or "").casefold().split())
+
+
+@dataclass(frozen=True)
+class DolbyTarget:
+    """Un cinéma à interroger, et comment y repérer les séances Dolby Cinema."""
+
+    cinema_id: str
+    rooms: tuple[str, ...] = ()  # salles Dolby connues
+    by_room: bool = False  # repérage par la salle (quand le format n'est pas publié)
+
+    def selects(self, row: dict) -> bool:
+        if row.get("removedAt"):
+            return False
+        if self.by_room:
+            return normalize_room(row.get("room")) in {normalize_room(r) for r in self.rooms}
+        return row.get("format") == DOLBY
+
+
+class ShowtimeCache:
+    """Cache local des séances Dolby, par cinéma et par semaine.
+
+    Chaque entrée garde les séances (par identifiant), la date de dernière
+    lecture et le ``syncedAt`` du service, pour la synchronisation incrémentale.
+    """
+
+    def __init__(self, folder: Path | None, frm: str, to: str):
+        self.folder = folder
+        self.frm, self.to = frm, to
+        self._mem: dict[str, dict] = {}
+
+    def _path(self, t: DolbyTarget) -> Path | None:
+        if not self.folder:
+            return None
+        sel = "room:" + "|".join(sorted(normalize_room(r) for r in t.rooms)) if t.by_room else "format"
+        key = f"v2|{t.cinema_id}|{self.frm}|{self.to}|{sel}"
+        return self.folder / f"st-{hashlib.sha1(key.encode()).hexdigest()[:20]}.json"
+
+    def get(self, t: DolbyTarget) -> dict | None:
+        p = self._path(t)
+        if p is None:
+            return self._mem.get(t.cinema_id)
+        if p.exists():
+            try:
+                return json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                return None
+        return None
+
+    def put(self, t: DolbyTarget, rows: dict[str, dict], synced_at: str | None) -> None:
+        entry = {"rows": rows, "synced_at": synced_at, "fetched_at": _time.time()}
+        p = self._path(t)
+        if p is None:
+            self._mem[t.cinema_id] = entry
+            return
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(json.dumps(entry, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(p)
+
+
+def clear_cache(folder: Path) -> int:
+    """Vide le cache des séances ; renvoie le nombre de fichiers supprimés."""
+    n = 0
+    for p in folder.glob("*.json"):
+        p.unlink(missing_ok=True)
+        n += 1
+    return n
 
 
 def film_key(movie: dict[str, Any], movie_id: str) -> str:

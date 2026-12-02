@@ -73,6 +73,25 @@ Australie. Dans **Paramètres → Cinémas**, chaque cinéma a un **mode**.
 Un cinéma en mode automatique mais pas encore relié au service est traité en saisie manuelle,
 et l'aperçu le signale.
 
+### Salle Dolby de chaque cinéma
+
+Pour chaque cinéma automatique, l'application retient la **salle Dolby Cinema** publiée par le
+cinéma (par exemple « Salle DOLBY CINEMA » chez Pathé, « Dolby Cinema » chez Kinopolis). Elle la
+détecte toute seule à la première récupération ; elle apparaît dans **Paramètres → Cinémas**,
+colonne **Salle Dolby**, et à l'écran de récupération.
+
+- Si une séance Dolby est annoncée **dans une autre salle**, l'aperçu le signale dans
+  « Points à vérifier » : vérifiez sur le site du cinéma.
+- Bouton **Salle Dolby…** : liste les salles publiées par le cinéma (une requête) pour cocher la
+  bonne, ou en ajouter une à la main.
+- Certains cinémas publient la salle mais pas le format Dolby. Dans **Salle Dolby…**, décochez
+  « le format Dolby annoncé » pour repérer leurs séances **par la salle**. Cette méthode demande
+  un peu plus de requêtes.
+- Quand un cinéma ne publie **ni le format ni la salle**, ses séances Dolby ne peuvent pas être
+  repérées : laissez-le en **saisie manuelle**. C'est le cas aujourd'hui de Traumpalast
+  Esslingen et de l'Odeon Luxe West End.
+  Le service des séances prévoit d'enrichir ces informations.
+
 ### Vérifier sur le site du cinéma
 
 Chaque cinéma peut avoir son **site web** (colonne **Site web** dans **Paramètres → Cinémas**).
@@ -131,11 +150,30 @@ Si la feuille de cette semaine existe déjà, le bouton devient **Mettre à jour
 
 Une barre de progression avance cinéma par cinéma.
 
-- ✔ : les séances Dolby du cinéma ont été trouvées.
+- ✔ : les séances Dolby du cinéma ont été trouvées, avec sa salle Dolby.
 - ✎ : cinéma en saisie manuelle. Ses lignes sont préparées et l'équipe complète les horaires.
 - ⚠ : le service n'a pas répondu pour ce cinéma, il devra être complété à la main dans Excel.
   Les autres cinémas sont quand même traités.
 - 🔗 : double-cliquez sur la ligne pour ouvrir le site du cinéma.
+
+En bas de l'écran, l'application indique le nombre de **requêtes utilisées** et celles qui
+**restent** cette semaine.
+
+#### Économie de requêtes
+
+- **Appels groupés** : tous les cinémas d'une région sont interrogés ensemble, et seules les
+  séances Dolby sont demandées. Pour les 9 cinémas français, une semaine tient en environ
+  4 requêtes.
+- **Mémoire des séances** : pendant 30 minutes, les séances déjà récupérées sont réutilisées
+  sans aucune requête, par exemple si vous revenez en arrière. Ensuite, et pendant 24 heures,
+  l'application ne demande que **ce qui a changé** depuis (séances ajoutées, modifiées ou
+  annulées), soit en général une seule requête.
+- **Actualiser (sans cache)** : redemande tout. À utiliser si un cinéma a changé son programme
+  et que l'application ne le voit pas.
+- **Paramètres → Général → Vider le cache des séances** : oublie toutes les séances gardées.
+
+Avec un forfait qui ne permet pas les appels groupés, l'application interroge les cinémas un
+par un, ce qui demande beaucoup plus de requêtes.
 
 ![Récupération](docs/images/2-recuperation.png)
 
@@ -226,6 +264,7 @@ Empire 25, de Munich pour Kinopolis Mathäser, etc.
 | « Le nombre de recherches autorisées cette semaine est atteint » | Le compteur repart lundi. Complétez la feuille à la main d'ici là. |
 | Cinéma marqué *TO CHECK* | Complétez ses lignes à la main dans Excel. |
 | « Quelqu'un a modifié le classeur pendant la préparation » | Rien n'a été écrit. Cliquez sur **Réessayer**. |
+| « Séance Dolby annoncée en … hors de la salle Dolby habituelle » | Vérifiez sur le site du cinéma (double-clic sur son nom). Si la salle Dolby a changé de nom, mettez-la à jour avec **Salle Dolby…**. |
 | Un cinéma reste en saisie manuelle | **Paramètres → Cinémas** : reliez-le au service (pays couverts seulement), ou laissez-le en saisie manuelle. |
 
 **Sauvegardes** : avant chaque enregistrement, une copie du classeur est rangée dans le dossier

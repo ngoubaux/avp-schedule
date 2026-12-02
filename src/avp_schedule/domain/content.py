@@ -70,6 +70,7 @@ def normalize_text(s: str) -> str:
 
 
 _ARTICLES = {"le", "la", "les", "l", "un", "une", "des", "the", "a", "an"}
+_STUDIOS = {"disney", "pixar", "marvel", "dreamworks", "illumination"}
 
 
 def title_key(title: str) -> str:
@@ -80,6 +81,9 @@ def title_key(title: str) -> str:
     """
     title = re.sub(r"\((?:PG|R|G|U|NC|M|MA|TV|FSK|ab|\d)[^)]{0,8}\)\s*$", "", title.strip(), flags=re.I)
     words = normalize_text(title).split()
+    # Préfixe de studio des titres américains : « Disney's Hexed » = « Hexed ».
+    if len(words) > 2 and words[0] in _STUDIOS and words[1] == "s":
+        words = words[2:]
     if words and words[0] in _ARTICLES:
         words = words[1:]
     return " ".join(words)

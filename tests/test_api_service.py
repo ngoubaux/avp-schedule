@@ -137,16 +137,109 @@ def test_import_cinemas_and_next_week(sample_path):
     assert service.next_week_start(sample_path) == date(2026, 12, 2)
 
 
-def test_search_cinemas_by_name_then_city():
+def test_search_cinemas_single_request():
     import json as _json
 
-    def handler(req):
-        body = _json.loads(req.content)
-        if "q" in body:
-            return httpx.Response(200, json={"data": [{"id": "a", "name": "Cinemassy", "city": "Massy"}]})
-        assert body["city"] == "Massy"
-        return httpx.Response(200, json={"data": [{"id": "a", "name": "Cinemassy", "city": "Massy"},
-                                                  {"id": "b", "name": "Pathe", "city": "Massy"}]})
+    calls = []
 
-    res = make_client(handler).search_cinemas("massy")
-    assert [c.id for c in res] == ["a", "b"]
+    def handler(req):
+        calls.append(_json.loads(req.content))
+        return httpx.Response(200, json={"data": [{"id": "b", "name": "Pathe Massy", "city": "Massy",
+                                                   "website": "https://pathe.fr/massy"}]})
+
+    res = make_client(handler).search_cinemas("pathé massy")
+    assert [(c.id, c.website) for c in res] == [("b", "https://pathe.fr/massy")]
+    assert len(calls) == 1 and calls[0]["q"] == "pathé massy"
+
+
+# --- Récupération groupée, cache et synchronisation incrémentale ---------------------
+
+from avp_schedule.api import client as client_mod  # noqa: E402
+from avp_schedule.api.client import DolbyTarget  # noqa: E402
+
+
+def _row(i, cid, day, h, fmt="DOLBY", room=None, removed=None):
+    return {"id": i, "cinemaId": cid, "movieId": "m1", "startsAt": f"2026-12-{day:02d}T{h:02d}:00:00",
+            "format": fmt, "room": room, "movie": MOVIE_A, "removedAt": removed}
+
+
+class FakeApi:
+    """Service simulé : enregistre les corps de requête, applique format / cinemaId."""
+
+    def __init__(self, rows, pro=True):
+        self.rows, self.pro, self.calls = rows, pro, []
+
+    def __call__(self, req):
+        import json as _json
+        body = _json.loads(req.content)
+        self.calls.append(body)
+        ids = body["cinemaId"] if isinstance(body["cinemaId"], list) else [body["cinemaId"]]
+        if not self.pro and ("format" in body or len(ids) > 1 or "updatedSince" in body):
+            return httpx.Response(403, json={"error": {"code": "plan_required"}})
+        rows = [r for r in self.rows if r["cinemaId"] in ids]
+        if "format" in body:
+            rows = [r for r in rows if r["format"] in body["format"]]
+        if "updatedSince" not in body:
+            rows = [r for r in rows if not r.get("removedAt")]
+        return httpx.Response(200, json={"data": rows, "meta": {"nextCursor": None,
+                                                                "syncedAt": "2026-12-02T10:00:00Z"}})
+
+
+def test_dolby_week_batches_cinemas_and_uses_cache(tmp_path):
+    api = FakeApi([_row("1", "a", 2, 14), _row("2", "b", 2, 15), _row("3", "b", 2, 16, fmt="2D")])
+    c = make_client(api, tmp_path)
+    res = c.dolby_week([DolbyTarget("a"), DolbyTarget("b")], WED)
+    assert len(api.calls) == 1  # un seul appel pour les deux cinémas
+    assert api.calls[0]["cinemaId"] == ["a", "b"] and api.calls[0]["format"] == ["DOLBY"]
+    assert [s.id for s in res["a"]] == ["1"] and [s.id for s in res["b"]] == ["2"]
+    c.dolby_week([DolbyTarget("a"), DolbyTarget("b")], WED)
+    assert len(api.calls) == 1  # cache récent : aucune requête
+
+
+def test_dolby_week_incremental_sync(tmp_path, monkeypatch):
+    api = FakeApi([_row("1", "a", 2, 14), _row("2", "a", 3, 14)])
+    c = make_client(api, tmp_path)
+    c.dolby_week([DolbyTarget("a")], WED)
+    # 2 h plus tard : une séance retirée, une ajoutée.
+    monkeypatch.setattr(client_mod, "FRESH_SECONDS", -1)
+    api.rows = [_row("2", "a", 3, 14, removed="2026-12-02T11:00:00Z"), _row("4", "a", 4, 20)]
+    res = c.dolby_week([DolbyTarget("a")], WED)
+    assert api.calls[-1]["updatedSince"] == "2026-12-02T10:00:00Z"
+    assert [s.id for s in res["a"]] == ["1", "4"]
+
+
+def test_dolby_week_by_room_when_format_missing(tmp_path):
+    api = FakeApi([_row("1", "t", 2, 14, fmt="2D", room="Saal 1 Dolby"),
+                   _row("2", "t", 2, 15, fmt="2D", room="Saal 3")])
+    c = make_client(api, tmp_path)
+    res = c.dolby_week([DolbyTarget("t", rooms=("saal 1  dolby",), by_room=True)], WED)
+    assert "format" not in api.calls[0]  # pas de filtre format : tri par la salle
+    assert [s.id for s in res["t"]] == ["1"]
+
+
+def test_dolby_week_falls_back_without_pro_filters(tmp_path):
+    api = FakeApi([_row("1", "a", 2, 14), _row("2", "b", 2, 15), _row("3", "a", 2, 16, fmt="2D")], pro=False)
+    c = make_client(api, tmp_path)
+    res = c.dolby_week([DolbyTarget("a"), DolbyTarget("b")], WED)
+    assert c.pro is False
+    assert api.calls[-1]["cinemaId"] in ("a", "b") and "format" not in api.calls[-1]
+    assert [s.id for s in res["a"]] == ["1"] and [s.id for s in res["b"]] == ["2"]
+
+
+def test_service_assigns_dolby_room_and_flags_other_rooms(config, region):
+    from avp_schedule.config.settings import FilmCatalog
+
+    massy = region.cinemas[0]
+    shows = {"Pathe Massy (Paris Suburb)": [
+        ApiShowtime(datetime(2026, 12, 2, 14), "DOLBY", MOVIE_A, "m1", room="Salle DOLBY CINEMA")]}
+
+    def fetch(cinemas, week_start):
+        return {cc.name: shows.get(cc.name, []) for cc in cinemas}
+
+    fetch.batch = True
+    plan = service.build_week_plan(config, region, FilmCatalog(), WED, fetch)
+    assert massy.dolby_rooms == ["Salle DOLBY CINEMA"] and plan.config_changed
+    shows["Pathe Massy (Paris Suburb)"].append(
+        ApiShowtime(datetime(2026, 12, 2, 18), "DOLBY", MOVIE_A, "m1", room="Salle 5"))
+    plan = service.build_week_plan(config, region, FilmCatalog(), WED, fetch)
+    assert any("Salle 5" in w for w in plan.cinemas[0].warnings)

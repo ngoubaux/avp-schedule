@@ -32,7 +32,9 @@ from PySide6.QtWidgets import (
 from pathlib import Path
 
 from .. import service
-from ..api.client import ApiCinemaClient, get_api_key, set_api_key
+from datetime import date, timedelta
+
+from ..api.client import DOLBY, ApiCinemaClient, clear_cache, get_api_key, set_api_key
 from ..config.settings import (
     AUTO,
     COUNTRIES,
@@ -48,6 +50,105 @@ from .state import AppState
 
 
 DAYS_FR = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"]
+
+
+class RoomDialog(QDialog):
+    """Salle Dolby Cinema d'un cinéma : détection (une requête) et choix du repérage."""
+
+    def __init__(self, parent, cinema: CinemaConfig):
+        super().__init__(parent)
+        self.cinema = cinema
+        self.setWindowTitle(f"Salle Dolby — {cinema.name}")
+        self.resize(560, 460)
+        lay = QVBoxLayout(self)
+        expl = QLabel("Cochez la ou les salles Dolby Cinema de ce cinéma. Cliquez sur « Détecter » "
+                      "pour lister les salles publiées demain (une requête au service).")
+        expl.setWordWrap(True)
+        lay.addWidget(expl)
+        row = QHBoxLayout()
+        self.detect_btn = QPushButton("Détecter")
+        self.detect_btn.clicked.connect(self._detect)
+        row.addWidget(self.detect_btn)
+        self.status = QLabel()
+        self.status.setStyleSheet("color:gray")
+        row.addWidget(self.status, 1)
+        lay.addLayout(row)
+        self.list = QListWidget()
+        for room in cinema.dolby_rooms:
+            self._add(room, "", 0, True)
+        lay.addWidget(self.list, 1)
+        add = QPushButton("Ajouter une salle à la main…")
+        add.clicked.connect(self._add_manual)
+        lay.addWidget(add, 0, Qt.AlignLeft)
+        lay.addWidget(QLabel("<b>Repérer les séances Dolby par :</b>"))
+        self.by_format = QCheckBox("le format « Dolby » annoncé par le cinéma (recommandé quand il est publié)")
+        self.by_format.setChecked(cinema.select_by != "room")
+        lay.addWidget(self.by_format)
+        note = QLabel("Décochez pour repérer les séances par la salle cochée ci-dessus : utile quand "
+                      "le cinéma ne publie pas le format Dolby, mais demande plus de requêtes.")
+        note.setWordWrap(True)
+        note.setStyleSheet("color:gray")
+        lay.addWidget(note)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.button(QDialogButtonBox.Ok).setText("Enregistrer")
+        bb.button(QDialogButtonBox.Cancel).setText("Annuler")
+        bb.accepted.connect(self.accept)
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)
+
+    def _add(self, room: str, fmt: str, n: int, checked: bool) -> None:
+        for i in range(self.list.count()):
+            if self.list.item(i).data(Qt.UserRole) == room:
+                return
+        label = room + (f"   — {n} séance(s), format {fmt}" if n else "")
+        it = QListWidgetItem(label)
+        it.setData(Qt.UserRole, room)
+        it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
+        it.setCheckState(Qt.Checked if checked else Qt.Unchecked)
+        self.list.addItem(it)
+
+    def _add_manual(self) -> None:
+        name, ok = QInputDialog.getText(self, "Salle", "Nom de la salle, tel que le cinéma le publie :")
+        if ok and name.strip():
+            self._add(name.strip(), "", 0, True)
+
+    def _detect(self) -> None:
+        self.status.setText("Interrogation du service…")
+        self.detect_btn.setEnabled(False)
+        cid = self.cinema.api_id
+
+        def job():
+            c = ApiCinemaClient(get_api_key(), cache_dir=cache_dir())
+            try:
+                return c.cinema_rooms(cid, date.today() + timedelta(days=1))
+            finally:
+                c.close()
+
+        def ok(rooms):
+            self.detect_btn.setEnabled(True)
+            if not rooms:
+                self.status.setText("Ce cinéma ne publie pas ses salles : repérage par le format seulement.")
+                return
+            self.status.setText(f"{len(rooms)} salle(s) publiée(s). Les salles Dolby sont cochées.")
+            for room, fmt, n in rooms:
+                self._add(room, fmt, n, fmt == DOLBY or "dolby" in room.lower())
+
+        def ko(e):
+            self.detect_btn.setEnabled(True)
+            self.status.setText("")
+            show_error(self, e)
+
+        run_task(job, on_done=ok, on_error=ko)
+
+    def accept(self) -> None:
+        rooms = [self.list.item(i).data(Qt.UserRole) for i in range(self.list.count())
+                 if self.list.item(i).checkState() == Qt.Checked]
+        if not self.by_format.isChecked() and not rooms:
+            QMessageBox.information(self, "Salle Dolby", "Cochez au moins une salle pour le repérage par la salle.")
+            return
+        self.cinema.dolby_rooms = rooms
+        self.cinema.select_by = "format" if self.by_format.isChecked() else "room"
+        super().accept()
 
 
 class CinemaSearchDialog(QDialog):
@@ -134,7 +235,7 @@ class SettingsDialog(QDialog):
         self.state = state
         self.cfg = state.config.model_copy(deep=True)
         self.setWindowTitle("Paramètres" if not first_run else "Bienvenue — premiers réglages")
-        self.resize(760, 560)
+        self.resize(1050, 600)
         lay = QVBoxLayout(self)
         if first_run:
             intro = QLabel(
@@ -398,15 +499,17 @@ class SettingsDialog(QDialog):
                       "« Mur » pour un cinéma « NO AVP ». Double-cliquez sur un site pour l'ouvrir.")
         expl.setWordWrap(True)
         lay.addWidget(expl)
-        self.cin = QTableWidget(0, 6)
+        self.cin = QTableWidget(0, 7)
         self.cin.setHorizontalHeaderLabels(["Nom dans le classeur", "Mode", "Service des séances",
-                                            "Site web (pour vérifier)", "Mur", "Avance (min)"])
+                                            "Salle Dolby", "Site web (pour vérifier)", "Mur",
+                                            "Avance (min)"])
         hh = self.cin.horizontalHeader()
         hh.setSectionResizeMode(0, QHeaderView.Stretch)
         hh.setSectionResizeMode(2, QHeaderView.Stretch)
-        hh.setSectionResizeMode(3, QHeaderView.Stretch)
+        hh.setSectionResizeMode(4, QHeaderView.Stretch)
         self.cin.setColumnWidth(1, 150)
-        self.cin.setColumnWidth(4, 50)
+        self.cin.setColumnWidth(3, 170)
+        self.cin.setColumnWidth(5, 50)
         self.cin.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.cin.setSelectionMode(QAbstractItemView.SingleSelection)
         self.cin.verticalHeader().setVisible(False)
@@ -414,6 +517,7 @@ class SettingsDialog(QDialog):
         lay.addWidget(self.cin, 1)
         row = QHBoxLayout()
         for label, fn in (("Ajouter…", self._add_cinema), ("Relier au service…", self._link),
+                          ("Salle Dolby…", self._detect_room),
                           ("Ouvrir le site", self._open_site), ("Changer de section…", self._move_section),
                           ("Retirer", self._remove), ("▲", lambda: self._move(-1)),
                           ("▼", lambda: self._move(1))):
@@ -492,9 +596,14 @@ class SettingsDialog(QDialog):
             linked = QTableWidgetItem(status)
             linked.setFlags(linked.flags() & ~Qt.ItemIsEditable)
             self.cin.setItem(r, 2, linked)
+            room = QTableWidgetItem(", ".join(c.dolby_rooms) + ("  (repérage par la salle)" if c.by_room else ""))
+            room.setToolTip("Salle Dolby Cinema du site, telle que le cinéma la publie. "
+                            "Détectée automatiquement ; bouton « Salle Dolby… » pour la vérifier.")
+            room.setFlags(room.flags() & ~Qt.ItemIsEditable)
+            self.cin.setItem(r, 3, room)
             site = QTableWidgetItem(c.url or "")
             site.setToolTip("Adresse de la page des séances du cinéma (double-clic : ouvrir)")
-            self.cin.setItem(r, 3, site)
+            self.cin.setItem(r, 4, site)
             box = QCheckBox()
             box.setChecked(c.has_wall)
             box.toggled.connect(lambda on, cc=c: (setattr(cc, "has_wall", on), self._fill_cinemas()))
@@ -503,13 +612,13 @@ class SettingsDialog(QDialog):
             hl.setContentsMargins(0, 0, 0, 0)
             hl.setAlignment(Qt.AlignCenter)
             hl.addWidget(box)
-            self.cin.setCellWidget(r, 4, holder)
+            self.cin.setCellWidget(r, 5, holder)
             spin = QSpinBox()
             spin.setRange(-1, 120)
             spin.setSpecialValueText("par défaut")
             spin.setValue(-1 if c.lead_minutes is None else c.lead_minutes)
             spin.valueChanged.connect(lambda v, cc=c: setattr(cc, "lead_minutes", None if v < 0 else v))
-            self.cin.setCellWidget(r, 5, spin)
+            self.cin.setCellWidget(r, 6, spin)
         self.cin.blockSignals(False)
 
     def _cinema_edited(self, item: QTableWidgetItem) -> None:
@@ -519,15 +628,29 @@ class SettingsDialog(QDialog):
         c = cins[item.row()]
         if item.column() == 0:
             c.name = item.text().strip() or c.name
-        elif item.column() == 3:
+        elif item.column() == 4:
             url = item.text().strip()
             if url and not url.lower().startswith(("http://", "https://")):
                 url = "https://" + url
             c.url = url or None
 
     def _cinema_double_click(self, item: QTableWidgetItem) -> None:
-        if item.column() == 3 and item.text().strip():
+        if item.column() == 4 and item.text().strip():
             QDesktopServices.openUrl(QUrl(item.text().strip()))
+        elif item.column() == 3:
+            self._detect_room()
+
+    def _detect_room(self) -> None:
+        r = self._current()
+        if r < 0:
+            QMessageBox.information(self, "Salle Dolby", "Sélectionnez d'abord un cinéma dans la liste.")
+            return
+        c = self._cins()[r]
+        if not c.api_id:
+            QMessageBox.information(self, "Salle Dolby", "Reliez d'abord ce cinéma au service des séances.")
+            return
+        if RoomDialog(self, c).exec():
+            self._fill_cinemas()
 
     def _open_site(self) -> None:
         r = self._current()
@@ -734,6 +857,15 @@ class SettingsDialog(QDialog):
         self.all_day.setChecked(self.cfg.all_day_enabled)
         f.addRow("", self.all_day)
 
+        cache_row = QHBoxLayout()
+        clear = QPushButton("Vider le cache des séances")
+        clear.setToolTip("Les séances sont gardées en mémoire pour économiser les requêtes. "
+                         "Videz le cache si un programme semble ne pas se mettre à jour.")
+        clear.clicked.connect(self._clear_cache)
+        cache_row.addWidget(clear)
+        cache_row.addStretch(1)
+        f.addRow("Séances en mémoire :", cache_row)
+
         f.addRow(QLabel("<br><b>Partager la configuration</b>"))
         share = QLabel("Pour installer l'outil sur un autre ordinateur sans tout refaire : exportez "
                        "la configuration (régions, cinémas reliés, vidéos, films déjà choisis), puis "
@@ -751,6 +883,11 @@ class SettingsDialog(QDialog):
         row.addStretch(1)
         f.addRow(row)
         return w
+
+    def _clear_cache(self) -> None:
+        n = clear_cache(cache_dir())
+        QMessageBox.information(self, "Cache vidé", f"{n} fichier(s) supprimé(s). Les séances seront "
+                                "redemandées au service à la prochaine préparation.")
 
     def _export(self) -> None:
         path, _ = QFileDialog.getSaveFileName(self, "Exporter la configuration",

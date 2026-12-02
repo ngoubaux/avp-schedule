@@ -152,3 +152,4 @@ def test_hyperlink_formula_and_title_variants():
     assert reader.split_hyperlink("Pathe Palace") == ("Pathe Palace", None)
     assert title_key("Spider man: brand new day (PG12)") == title_key("The Spider-Man: Brand New Day")
     assert title_key("Practical magic 2 (R15)") == "practical magic 2"
+    assert title_key("Disney's Hexed") == title_key("Hexed")

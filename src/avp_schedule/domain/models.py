@@ -94,6 +94,7 @@ class CinemaPlan:
     manual: bool = False  # horaires saisis à la main par l'équipe
     manual_rows: list[ManualRow] = field(default_factory=list)
     url: str | None = None  # site du cinéma, pour vérifier
+    notes: list[str] = field(default_factory=list)  # remarques gardées lors d'un recalcul
 
     @property
     def status(self) -> str:
@@ -121,6 +122,7 @@ class WeekPlan:
     sheet_separator: str = " - "
     update_existing: bool = False  # la feuille de la semaine existe déjà : mise à jour
     source_mtime: float | None = None  # date du fichier lu (détecte une modification concurrente)
+    config_changed: bool = False  # ex. salle Dolby découverte : la configuration est à enregistrer
 
     def by_section(self) -> list[tuple[str, list[CinemaPlan]]]:
         names = list(self.sections) or [self.region]

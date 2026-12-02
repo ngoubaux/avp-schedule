@@ -11,7 +11,9 @@ from collections.abc import Callable
 from datetime import date, timedelta
 from pathlib import Path
 
-from .api.client import ApiCinemaClient, ApiError, ApiShowtime, film_key
+from collections import Counter
+
+from .api.client import ApiCinemaClient, ApiError, ApiShowtime, DolbyTarget, film_key, normalize_room
 from .config.settings import MANUAL, AppConfig, CinemaConfig, FilmCatalog, FilmEntry, RegionConfig
 from .domain.content import suggest_content, title_key
 from .domain.models import CinemaPlan, FilmInfo, ManualRow, Showtime, WeekPlan
@@ -111,7 +113,9 @@ def _film_info(movie: dict, key: str, config: AppConfig, catalog: FilmCatalog) -
         return info
     seen = catalog.from_history(original, title, movie.get("rawTitle"))
     if seen:
-        info.sheet_title, info.suggested_content = seen
+        # L'historique donne la vidéo ; le titre reste celui du service (titre international),
+        # car les feuilles mélangent plusieurs écritures d'un même film.
+        info.suggested_content = seen[1]
         info.suggestion_reason = "même vidéo que dans les feuilles précédentes"
     else:
         s = suggest_content(genres, config.rules_tuples(), config.fallback_content)
@@ -166,6 +170,13 @@ def build_week_plan(
 
     cinemas = [(sec.name, cc) for sec in region.sections for cc in sec.cinemas]
     total = len(cinemas)
+    batch: dict[str, list[ApiShowtime] | ApiError] = {}
+    if getattr(fetch, "batch", False):
+        autos = [cc for _, cc in cinemas if cc.is_auto]
+        if autos:
+            if progress:
+                progress(0, total, "Interrogation du service des séances…")
+            batch = fetch(autos, week_start)
     for i, (section, cc) in enumerate(cinemas):
         if progress:
             progress(i, total, cc.name)
@@ -182,13 +193,16 @@ def build_week_plan(
                 cp.warnings.append("non relié au service des séances : horaires à saisir à la main")
             continue
         try:
-            shows = fetch(cc, week_start)
+            shows = batch.get(cc.name, []) if getattr(fetch, "batch", False) else fetch(cc, week_start)
+            if isinstance(shows, ApiError):
+                raise shows
         except ApiError as e:
             log.warning("Échec %s : %s %s", cc.name, e.message, e.detail)
             cp.error = e.message
             if not e.retryable and "clé" in e.message:
                 raise
             continue
+        _check_rooms(cc, cp, shows, plan)
         for s in shows:
             key = film_key(s.movie, s.movie_id)
             if key not in plan.films:
@@ -204,13 +218,29 @@ def recompute_cinema(cp: CinemaPlan, plan: WeekPlan, config: AppConfig, region: 
     cc = next((c for c in region.cinemas if c.name == cp.name), None)
     # Avance propre au cinéma si elle est définie, sinon celle de la semaine.
     lead = cc.lead_minutes if cc and cc.lead_minutes is not None else plan.lead_minutes
-    cp.rows, cp.warnings = plan_cinema_rows(
+    cp.rows, warnings = plan_cinema_rows(
         cp.showtimes,
         plan.week_start,
         lead,
         all_day=config.all_day_enabled,
         day_cutoff_hour=config.day_cutoff_hour,
     )
+    cp.warnings = list(cp.notes) + warnings
+
+
+def _check_rooms(cc: CinemaConfig, cp: CinemaPlan, shows: list[ApiShowtime], plan: WeekPlan) -> None:
+    """Salle Dolby : la retenir quand elle est découverte, signaler les incohérences."""
+    seen = Counter(s.room for s in shows if s.room and s.format == "DOLBY")
+    if not cc.dolby_rooms and seen:
+        cc.dolby_rooms = [room for room, _ in seen.most_common()]
+        plan.config_changed = True
+        return
+    if cc.dolby_rooms and not cc.by_room:
+        known = {normalize_room(r) for r in cc.dolby_rooms}
+        others = sorted({s.room for s in shows if s.room and normalize_room(s.room) not in known})
+        for room in others:
+            cp.notes.append(f"séance Dolby annoncée en « {room} », hors de la salle Dolby habituelle "
+                            "— à vérifier sur le site")
 
 
 def recompute(
@@ -224,10 +254,16 @@ def recompute(
             recompute_cinema(cp, plan, config, region)
 
 
-def api_fetcher(client: ApiCinemaClient, *, force: bool = False) -> Fetcher:
-    def fetch(cc: CinemaConfig, week_start: date) -> list[ApiShowtime]:
-        return client.week_showtimes(cc.api_id or "", week_start, force=force)
+def api_fetcher(client: ApiCinemaClient, *, force: bool = False):
+    """Récupération groupée des séances Dolby de tous les cinémas automatiques."""
 
+    def fetch(cinemas: list[CinemaConfig], week_start: date) -> dict[str, list[ApiShowtime] | ApiError]:
+        targets = {cc.name: DolbyTarget(cc.api_id or "", tuple(cc.dolby_rooms), cc.by_room)
+                   for cc in cinemas}
+        res = client.dolby_week(list(targets.values()), week_start, force=force)
+        return {name: res.get(t.cinema_id, []) for name, t in targets.items()}
+
+    fetch.batch = True
     return fetch
 
 

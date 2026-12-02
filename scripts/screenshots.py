@@ -45,8 +45,13 @@ class FakeClient:
                 if (day + i) % 5 == 4:
                     continue
                 t = datetime.combine(week_start + timedelta(days=day), datetime.min.time()) + timedelta(hours=h, minutes=mi + shift)
-                out.append(ApiShowtime(t, "DOLBY", MOVIES[m], MOVIES[m]["id"]))
+                out.append(ApiShowtime(t, "DOLBY", MOVIES[m], MOVIES[m]["id"], room="Salle DOLBY CINEMA"))
         return out
+
+    requests = 1
+
+    def dolby_week(self, targets, week_start, force=False, progress=None):
+        return {t.cinema_id: self.week_showtimes(t.cinema_id, week_start) for t in targets}
 
     def close(self):
         pass
@@ -137,7 +142,7 @@ def main(src: str | None, out: str) -> None:
         app.processEvents()
     shot("5-enregistrement")
     from avp_schedule.gui.settings_dialog import SettingsDialog
-    dlg = SettingsDialog(win, state); dlg.resize(820, 560); dlg.show()
+    dlg = SettingsDialog(win, state); dlg.resize(1100, 580); dlg.show()
     for tab, name in (("cinemas", "6-parametres-cinemas"), ("regions", "7-parametres-regions")):
         dlg.show_tab(tab)
         for _ in range(20):

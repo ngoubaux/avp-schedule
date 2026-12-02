@@ -265,17 +265,25 @@ class FetchPage(Page):
         self.list.setToolTip("Double-cliquez sur un cinéma pour ouvrir son site")
         self.list.itemDoubleClicked.connect(_open_item_url)
         self.layout_.addWidget(self.list, 1)
+        self.usage = QLabel()
+        self.usage.setStyleSheet("color:gray")
+        self.layout_.addWidget(self.usage)
         row = QHBoxLayout()
         self.back = QPushButton("Retour à l'accueil")
         self.back.clicked.connect(self.cancelled.emit)
         row.addWidget(self.back)
+        self.refresh_btn = QPushButton("Actualiser (sans cache)")
+        self.refresh_btn.setToolTip("Redemande toutes les séances au service, sans utiliser celles "
+                                    "gardées en mémoire. À utiliser si un cinéma a changé son programme.")
+        self.refresh_btn.clicked.connect(lambda: self.start(self.state.week_start, force=True))
+        row.addWidget(self.refresh_btn)
         row.addStretch(1)
         self.next = primary_button("Continuer")
         self.next.clicked.connect(self.finished.emit)
         row.addWidget(self.next)
         self.layout_.addLayout(row)
 
-    def start(self, week: date) -> None:
+    def start(self, week: date, force: bool = False) -> None:
         q = self.state.quota
         linked = sum(1 for c in self.state.region.cinemas if c.is_auto)
         need = linked * REQUESTS_PER_CINEMA_FREE
@@ -294,6 +302,8 @@ class FetchPage(Page):
         self.bar.setValue(0)
         self.next.setEnabled(False)
         self.back.setEnabled(False)
+        self.refresh_btn.setEnabled(False)
+        self.usage.setText("")
         try:
             client = self.state.client()
         except Exception as e:  # noqa: BLE001
@@ -305,9 +315,9 @@ class FetchPage(Page):
             try:
                 plan = service.build_week_plan(self.state.config, self.state.region,
                                                self.state.catalog, week,
-                                               service.api_fetcher(client), progress)
+                                               service.api_fetcher(client, force=force), progress)
                 posters = _download_posters(plan.films.values())
-                return plan, posters, client.quota
+                return plan, posters, client.quota, getattr(client, "requests", 0)
             finally:
                 client.close()
 
@@ -320,8 +330,17 @@ class FetchPage(Page):
             self.list.addItem(f"…  {name}")
 
     def _done(self, result) -> None:
-        plan, posters, quota = result
+        plan, posters, quota, used = result
         self.state.plan, self.state.posters, self.state.quota = plan, posters, quota
+        if plan.config_changed:  # ex. salle Dolby découverte : on la retient
+            self.state.config.save()
+        rooms = {c.name: c.dolby_rooms for c in self.state.region.cinemas}
+        usage = f"{used} requête{'s' if used > 1 else ''} au service des séances"
+        if used == 0:
+            usage = "Aucune requête : séances déjà en mémoire (moins de 30 min)"
+        if quota.remaining is not None:
+            usage += f" — {quota.remaining} restantes cette semaine"
+        self.usage.setText(usage)
         self.list.clear()
         for c in plan.cinemas:
             if not c.has_wall:
@@ -335,7 +354,8 @@ class FetchPage(Page):
                 text, color = f"✔  {c.name} : aucune séance Dolby Cinema cette semaine", Qt.darkGreen
             else:
                 n = len(c.showtimes)
-                text, color = f"✔  {c.name} : {n} séance{'s' if n > 1 else ''} Dolby", Qt.darkGreen
+                room = f" — {', '.join(rooms.get(c.name) or [])}" if rooms.get(c.name) else ""
+                text, color = f"✔  {c.name} : {n} séance{'s' if n > 1 else ''} Dolby{room}", Qt.darkGreen
             if c.url:
                 text += "   🔗"
             item = QListWidgetItem(text)
@@ -344,9 +364,11 @@ class FetchPage(Page):
             self.list.addItem(item)
         self.next.setEnabled(True)
         self.back.setEnabled(True)
+        self.refresh_btn.setEnabled(True)
 
     def _failed(self, err: Exception) -> None:
         self.back.setEnabled(True)
+        self.refresh_btn.setEnabled(True)
         show_error(self, err, retry=lambda: self.start(self.state.week_start))
 
 

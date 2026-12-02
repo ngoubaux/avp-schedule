@@ -19,6 +19,7 @@ Tu es un ingénieur logiciel senior. Tu conçois et développes une **applicatio
 - Chaque cinéma a un **mode** : **automatique** (horaires calculés via l'API, pays couverts) ou **saisie manuelle** (pays non couverts : Pays-Bas, Autriche, Moyen-Orient… ; l'outil prépare les films et vidéos de la semaine précédente sans horaires).
 - Le classeur est **partagé et rempli par d'autres personnes** : l'outil ne modifie que les cinémas automatiques, conserve tel quel ce que l'équipe a saisi, sait mettre à jour une semaine existante et refuse d'écrire si le fichier a changé pendant la préparation.
 - Le **site de chaque cinéma** est repris (liens du classeur, ou API) et écrit en lien sur son nom, pour vérifier les horaires directement sur le site.
+- La **salle Dolby Cinema** de chaque cinéma est retenue (détectée dans les séances), pour repérer les séances quand le format n'est pas publié et signaler les incohérences. Les appels à l'API sont **groupés** (filtres Pro `format` et liste de `cinemaId`) et **mis en cache** avec synchronisation incrémentale (`updatedSince`), avec repli si le forfait ne le permet pas.
 - Chaque semaine, il faut :
   1. créer la nouvelle feuille ;
   2. y mettre chaque cinéma ;

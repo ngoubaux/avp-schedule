@@ -31,6 +31,11 @@ class FakeClient:
         return [ApiShowtime(datetime(week_start.year, week_start.month, d + day, h), "DOLBY",
                             MOVIES[m], MOVIES[m]["id"]) for day, h, m in plan]
 
+    requests = 1
+
+    def dolby_week(self, targets, week_start, force=False, progress=None):
+        return {t.cinema_id: self.week_showtimes(t.cinema_id, week_start) for t in targets}
+
     def close(self):
         pass
 
@@ -175,3 +180,24 @@ def test_manual_cinema_and_update_existing_week(qtbot, mixed_window, minimal_wor
     assert w.state.plan.update_existing
     assert "mise à jour" in w.done.msg.text()
     assert reader.load(minimal_workbook).sheetnames.count("02.12 - 08.12") == 1
+
+
+def test_room_dialog_detects_and_assigns_dolby_room(qtbot, monkeypatch):
+    from avp_schedule.api import client as client_mod
+    from avp_schedule.config.settings import CinemaConfig
+    from avp_schedule.gui import settings_dialog
+
+    monkeypatch.setattr(settings_dialog, "get_api_key", lambda: "k")
+    monkeypatch.setattr(client_mod.ApiCinemaClient, "cinema_rooms",
+                        lambda self, cid, day: [("Dolby Cinema", "DOLBY", 3), ("Kino 4", "2D", 4)])
+    cin = CinemaConfig(name="Mathäser", api_id="fs_a0025")
+    dlg = settings_dialog.RoomDialog(None, cin)
+    qtbot.addWidget(dlg)
+    dlg._detect()
+    qtbot.waitUntil(lambda: dlg.list.count() == 2, timeout=5000)
+    checked = [dlg.list.item(i).data(0x0100) for i in range(2)
+               if dlg.list.item(i).checkState() == settings_dialog.Qt.Checked]
+    assert checked == ["Dolby Cinema"]
+    dlg.by_format.setChecked(False)
+    dlg.accept()
+    assert cin.dolby_rooms == ["Dolby Cinema"] and cin.by_room

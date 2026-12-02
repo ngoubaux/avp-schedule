@@ -37,6 +37,22 @@ Un cinéma (`CinemaConfig`) a :
   de la feuille précédente sans horaires, ou conservé tel quel lors d'une mise à jour) ;
 - un **site** (`url`), écrit en lien sur son nom dans la feuille.
 
+### Séances : appels groupés, salles, cache
+
+`ApiCinemaClient.dolby_week` récupère les séances Dolby de tous les cinémas automatiques :
+
+| Situation | Requêtes |
+|---|---|
+| cache de moins de 30 min | aucune |
+| cache de moins de 24 h | synchronisation incrémentale (`updatedSince`) : seulement les changements, retraits compris |
+| sinon | lecture groupée : `cinemaId` en liste (50 au plus), `format=DOLBY` |
+| forfait sans filtres Pro (`403 plan_required`) | repli automatique : un cinéma à la fois, tri local |
+
+Chaque cinéma a ses `dolby_rooms`, retenues automatiquement depuis les séances `DOLBY`.
+`select_by="room"` repère les séances par la salle, quand le cinéma ne publie pas le format.
+Une séance Dolby annoncée hors de la salle connue est signalée. Le cache, un fichier JSON par
+cinéma et par semaine, est rangé dans le dossier de cache du système.
+
 ### Fichier partagé
 
 - La mise en forme est recopiée cinéma par cinéma depuis la feuille de référence.
