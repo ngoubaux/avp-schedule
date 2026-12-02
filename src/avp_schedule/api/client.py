@@ -132,6 +132,8 @@ class ApiCinemaClient:
         self.quota = Quota()
         self.requests = 0  # requêtes envoyées par ce client (affichées à l'utilisateur)
         self.pro: bool | None = None  # filtres Pro disponibles ? (découvert au premier appel)
+        # Séances Dolby écartées car dans une salle non retenue : {cinéma: {salle: nombre}}.
+        self.ignored_rooms: dict[str, dict[str, int]] = {}
         self._http = httpx.Client(
             base_url=base_url,
             headers={"Authorization": f"Bearer {api_key}", "Accept": "application/json"},
@@ -293,7 +295,7 @@ class ApiCinemaClient:
                     entry = cache.get(t)
                     for r in rows:
                         if r.get("cinemaId") == t.cinema_id:
-                            if r.get("removedAt") or not t.selects(r):
+                            if r.get("removedAt") or not t.keeps(r):
                                 entry["rows"].pop(r["id"], None)
                             else:
                                 entry["rows"][r["id"]] = r
@@ -305,7 +307,7 @@ class ApiCinemaClient:
                         rows, synced = self._paginate(self._body(batch, frm, to, by_room))
                         self.pro = True
                         for t in batch:
-                            mine = {r["id"]: r for r in rows if r.get("cinemaId") == t.cinema_id and t.selects(r)}
+                            mine = {r["id"]: r for r in rows if r.get("cinemaId") == t.cinema_id and t.keeps(r)}
                             cache.put(t, mine, synced)
                         continue
                     except ApiError as e:
@@ -321,14 +323,22 @@ class ApiCinemaClient:
                     except ApiError as e:
                         _fail(results, [t], e)
                         continue
-                    cache.put(t, {r["id"]: r for r in rows if t.selects(r)}, synced)
+                    cache.put(t, {r["id"]: r for r in rows if t.keeps(r)}, synced)
 
             for t in group:
                 if t.cinema_id in results:
                     continue
                 entry = cache.get(t)
-                rows = entry["rows"].values() if entry else []
-                results[t.cinema_id] = sorted((_to_showtime(r) for r in rows), key=lambda s: s.starts_at)
+                rows = list(entry["rows"].values()) if entry else []
+                # Sélection des salles à la lecture : changer de salle ne coûte aucune requête.
+                kept = [r for r in rows if t.selects(r)]
+                ignored: dict[str, int] = {}
+                for r in rows:
+                    if not t.selects(r) and r.get("format") == DOLBY:
+                        room = r.get("room") or "salle inconnue"
+                        ignored[room] = ignored.get(room, 0) + 1
+                self.ignored_rooms[t.cinema_id] = ignored
+                results[t.cinema_id] = sorted((_to_showtime(r) for r in kept), key=lambda s: s.starts_at)
         return results
 
     def _body(self, batch: list[DolbyTarget], frm: str, to: str, by_room: bool,
@@ -381,18 +391,33 @@ def normalize_room(room: str | None) -> str:
 
 @dataclass(frozen=True)
 class DolbyTarget:
-    """Un cinéma à interroger, et comment y repérer les séances Dolby Cinema."""
+    """Un cinéma à interroger, et comment y repérer les séances Dolby Cinema.
+
+    ``rooms`` : salles retenues. Un cinéma peut avoir une salle Dolby Cinema,
+    des salles Dolby Vision et des salles Atmos ; seules les salles cochées
+    remontent. Sans salle choisie, toutes les séances au format Dolby remontent.
+    """
 
     cinema_id: str
-    rooms: tuple[str, ...] = ()  # salles Dolby connues
-    by_room: bool = False  # repérage par la salle (quand le format n'est pas publié)
+    rooms: tuple[str, ...] = ()  # salles retenues
+    by_room: bool = False  # le cinéma ne publie pas le format : repérage par la salle seule
 
-    def selects(self, row: dict) -> bool:
+    def keeps(self, row: dict) -> bool:
+        """Ce que le cache garde (avant le choix des salles)."""
         if row.get("removedAt"):
             return False
+        return self.by_room or row.get("format") == DOLBY
+
+    def selects(self, row: dict) -> bool:
+        """Séance retenue pour le mur : bon format et salle cochée."""
+        if not self.keeps(row):
+            return False
+        wanted = {normalize_room(r) for r in self.rooms}
         if self.by_room:
-            return normalize_room(row.get("room")) in {normalize_room(r) for r in self.rooms}
-        return row.get("format") == DOLBY
+            return normalize_room(row.get("room")) in wanted
+        if not wanted or not row.get("room"):
+            return True  # aucune salle choisie, ou salle non publiée (ex. AMC)
+        return normalize_room(row.get("room")) in wanted
 
 
 class ShowtimeCache:
@@ -410,8 +435,7 @@ class ShowtimeCache:
     def _path(self, t: DolbyTarget) -> Path | None:
         if not self.folder:
             return None
-        sel = "room:" + "|".join(sorted(normalize_room(r) for r in t.rooms)) if t.by_room else "format"
-        key = f"v2|{t.cinema_id}|{self.frm}|{self.to}|{sel}"
+        key = f"v3|{t.cinema_id}|{self.frm}|{self.to}|{'all' if t.by_room else 'dolby'}"
         return self.folder / f"st-{hashlib.sha1(key.encode()).hexdigest()[:20]}.json"
 
     def get(self, t: DolbyTarget) -> dict | None:

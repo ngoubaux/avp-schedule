@@ -61,8 +61,11 @@ class RoomDialog(QDialog):
         self.setWindowTitle(f"Salle Dolby — {cinema.name}")
         self.resize(560, 460)
         lay = QVBoxLayout(self)
-        expl = QLabel("Cochez la ou les salles Dolby Cinema de ce cinéma. Cliquez sur « Détecter » "
-                      "pour lister les salles publiées demain (une requête au service).")
+        expl = QLabel("Cochez <b>seulement</b> la ou les salles dont les séances doivent remonter "
+                      "dans le planning du mur : la salle <b>Dolby Cinema</b>, pas les salles Atmos "
+                      "ni Dolby Vision. Les séances des autres salles sont ignorées.<br>"
+                      "« Détecter » liste les salles publiées demain par le cinéma, avec leur format "
+                      "(une requête au service).")
         expl.setWordWrap(True)
         lay.addWidget(expl)
         row = QHBoxLayout()
@@ -80,12 +83,13 @@ class RoomDialog(QDialog):
         add = QPushButton("Ajouter une salle à la main…")
         add.clicked.connect(self._add_manual)
         lay.addWidget(add, 0, Qt.AlignLeft)
-        lay.addWidget(QLabel("<b>Repérer les séances Dolby par :</b>"))
-        self.by_format = QCheckBox("le format « Dolby » annoncé par le cinéma (recommandé quand il est publié)")
+        self.by_format = QCheckBox("Le cinéma annonce le format Dolby de ses séances (recommandé)")
         self.by_format.setChecked(cinema.select_by != "room")
         lay.addWidget(self.by_format)
-        note = QLabel("Décochez pour repérer les séances par la salle cochée ci-dessus : utile quand "
-                      "le cinéma ne publie pas le format Dolby, mais demande plus de requêtes.")
+        note = QLabel("Coché : séances au format Dolby, dans les salles cochées seulement. "
+                      "Décoché : toutes les séances des salles cochées, quel que soit le format "
+                      "annoncé (cinéma qui ne publie pas le format ; un peu plus de requêtes). "
+                      "Aucune salle cochée : toutes les séances au format Dolby.")
         note.setWordWrap(True)
         note.setStyleSheet("color:gray")
         lay.addWidget(note)
@@ -129,9 +133,18 @@ class RoomDialog(QDialog):
             if not rooms:
                 self.status.setText("Ce cinéma ne publie pas ses salles : repérage par le format seulement.")
                 return
-            self.status.setText(f"{len(rooms)} salle(s) publiée(s). Les salles Dolby sont cochées.")
+            dolby = [r for r, f, _ in rooms if f == DOLBY]
+            named = [r for r, _, _ in rooms if "dolby cinema" in " ".join(r.lower().split())]
+            preset = set(named) if named else (set(dolby) if len(set(dolby)) == 1 else set())
+            already = bool(self.cinema.dolby_rooms)
             for room, fmt, n in rooms:
-                self._add(room, fmt, n, fmt == DOLBY or "dolby" in room.lower())
+                self._add(room, fmt, n, (room in preset) and not already)
+            if preset and not already:
+                self.status.setText("Salle Dolby Cinema pré-cochée : vérifiez, puis Enregistrer.")
+            elif len(set(dolby)) > 1:
+                self.status.setText("Plusieurs salles annoncent du Dolby : cochez seulement la salle Dolby Cinema.")
+            else:
+                self.status.setText(f"{len(rooms)} salle(s) publiée(s).")
 
         def ko(e):
             self.detect_btn.setEnabled(True)
@@ -144,7 +157,8 @@ class RoomDialog(QDialog):
         rooms = [self.list.item(i).data(Qt.UserRole) for i in range(self.list.count())
                  if self.list.item(i).checkState() == Qt.Checked]
         if not self.by_format.isChecked() and not rooms:
-            QMessageBox.information(self, "Salle Dolby", "Cochez au moins une salle pour le repérage par la salle.")
+            QMessageBox.information(self, "Salle Dolby", "Cochez au moins une salle : sans format annoncé, "
+                                    "seule la salle permet de repérer les séances.")
             return
         self.cinema.dolby_rooms = rooms
         self.cinema.select_by = "format" if self.by_format.isChecked() else "room"
@@ -596,9 +610,15 @@ class SettingsDialog(QDialog):
             linked = QTableWidgetItem(status)
             linked.setFlags(linked.flags() & ~Qt.ItemIsEditable)
             self.cin.setItem(r, 2, linked)
-            room = QTableWidgetItem(", ".join(c.dolby_rooms) + ("  (repérage par la salle)" if c.by_room else ""))
-            room.setToolTip("Salle Dolby Cinema du site, telle que le cinéma la publie. "
-                            "Détectée automatiquement ; bouton « Salle Dolby… » pour la vérifier.")
+            if c.dolby_rooms:
+                room_text = ", ".join(c.dolby_rooms) + ("  (sans format)" if c.by_room else "")
+            elif c.is_auto:
+                room_text = "toutes salles Dolby — à préciser"
+            else:
+                room_text = ""
+            room = QTableWidgetItem(room_text)
+            room.setToolTip("Salle(s) dont les séances remontent (la salle Dolby Cinema, pas les salles "
+                            "Atmos ni Dolby Vision). Double-clic ou « Salle Dolby… » pour la choisir.")
             room.setFlags(room.flags() & ~Qt.ItemIsEditable)
             self.cin.setItem(r, 3, room)
             site = QTableWidgetItem(c.url or "")

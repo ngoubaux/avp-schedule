@@ -202,7 +202,8 @@ def build_week_plan(
             if not e.retryable and "clé" in e.message:
                 raise
             continue
-        _check_rooms(cc, cp, shows, plan)
+        ignored = getattr(fetch, "ignored", {}).get(cc.name)
+        shows = _check_rooms(cc, cp, shows, plan, ignored)
         for s in shows:
             key = film_key(s.movie, s.movie_id)
             if key not in plan.films:
@@ -228,19 +229,39 @@ def recompute_cinema(cp: CinemaPlan, plan: WeekPlan, config: AppConfig, region: 
     cp.warnings = list(cp.notes) + warnings
 
 
-def _check_rooms(cc: CinemaConfig, cp: CinemaPlan, shows: list[ApiShowtime], plan: WeekPlan) -> None:
-    """Salle Dolby : la retenir quand elle est découverte, signaler les incohérences."""
+def _check_rooms(cc: CinemaConfig, cp: CinemaPlan, shows: list[ApiShowtime], plan: WeekPlan,
+                 ignored: dict[str, int] | None = None) -> list[ApiShowtime]:
+    """Salle(s) Dolby Cinema du cinéma : choix automatique quand il est sûr, sinon alerte.
+
+    Un cinéma peut annoncer du « Dolby » dans plusieurs salles (Dolby Cinema,
+    Dolby Vision…) : seules les salles retenues remontent. Renvoie les séances
+    gardées.
+    """
+    for room, n in sorted((ignored or {}).items()):
+        cp.notes.append(f"{n} séance(s) Dolby ignorée(s) en « {room} » (salle non retenue)")
+    if cc.dolby_rooms:
+        return shows
     seen = Counter(s.room for s in shows if s.room and s.format == "DOLBY")
-    if not cc.dolby_rooms and seen:
-        cc.dolby_rooms = [room for room, _ in seen.most_common()]
-        plan.config_changed = True
-        return
-    if cc.dolby_rooms and not cc.by_room:
-        known = {normalize_room(r) for r in cc.dolby_rooms}
-        others = sorted({s.room for s in shows if s.room and normalize_room(s.room) not in known})
-        for room in others:
-            cp.notes.append(f"séance Dolby annoncée en « {room} », hors de la salle Dolby habituelle "
-                            "— à vérifier sur le site")
+    if not seen:
+        return shows
+    named = [r for r in seen if "dolby cinema" in normalize_room(r)]
+    if len(seen) == 1:
+        chosen = list(seen)
+    elif len(named) == 1:
+        chosen = named
+    else:
+        listing = ", ".join(f"« {r} »" for r in sorted(seen))
+        cp.notes.append(f"plusieurs salles annoncent du Dolby ({listing}) : choisissez la salle "
+                        "Dolby Cinema dans Paramètres → Cinémas → Salle Dolby…")
+        return shows
+    cc.dolby_rooms = chosen
+    plan.config_changed = True
+    keep = {normalize_room(r) for r in chosen}
+    kept = [s for s in shows if not s.room or normalize_room(s.room) in keep]
+    dropped = Counter(s.room for s in shows if s.room and normalize_room(s.room) not in keep)
+    for room, n in sorted(dropped.items()):
+        cp.notes.append(f"{n} séance(s) Dolby ignorée(s) en « {room} » (salle non retenue)")
+    return kept
 
 
 def recompute(
@@ -261,9 +282,12 @@ def api_fetcher(client: ApiCinemaClient, *, force: bool = False):
         targets = {cc.name: DolbyTarget(cc.api_id or "", tuple(cc.dolby_rooms), cc.by_room)
                    for cc in cinemas}
         res = client.dolby_week(list(targets.values()), week_start, force=force)
+        fetch.ignored = {name: getattr(client, "ignored_rooms", {}).get(t.cinema_id, {})
+                         for name, t in targets.items()}
         return {name: res.get(t.cinema_id, []) for name, t in targets.items()}
 
     fetch.batch = True
+    fetch.ignored = {}
     return fetch
 
 

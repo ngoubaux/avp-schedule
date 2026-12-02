@@ -48,9 +48,14 @@ Un cinéma (`CinemaConfig`) a :
 | sinon | lecture groupée : `cinemaId` en liste (50 au plus), `format=DOLBY` |
 | forfait sans filtres Pro (`403 plan_required`) | repli automatique : un cinéma à la fois, tri local |
 
-Chaque cinéma a ses `dolby_rooms`, retenues automatiquement depuis les séances `DOLBY`.
-`select_by="room"` repère les séances par la salle, quand le cinéma ne publie pas le format.
-Une séance Dolby annoncée hors de la salle connue est signalée. Le cache, un fichier JSON par
+`dolby_rooms` est un **filtre** : un cinéma peut annoncer « DOLBY » en salle Dolby Cinema et en
+salle Dolby Vision, et seules les salles retenues remontent.
+- Le cache garde toutes les séances `DOLBY` et applique la sélection à la lecture
+  (`DolbyTarget.keeps` puis `selects`). Changer de salle ne coûte donc aucune requête.
+- Les séances écartées sont signalées (`ignored_rooms`).
+- Le choix automatique n'a lieu que s'il est sûr : une seule salle annonce du Dolby, ou une seule
+  salle s'appelle « Dolby Cinema ». Sinon, l'utilisateur est invité à choisir.
+- `select_by="room"` repère par la salle seule, quand le cinéma ne publie pas le format. Le cache, un fichier JSON par
 cinéma et par semaine, est rangé dans le dossier de cache du système.
 
 ### Fichier partagé

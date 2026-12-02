@@ -62,8 +62,12 @@ class CinemaConfig(BaseModel):
     mode: str = AUTO
     url: str | None = None  # site du cinéma, pour vérifier les horaires
     lead_minutes: int | None = None  # surcharge de l'avance d'affichage
-    dolby_rooms: list[str] = Field(default_factory=list)  # salle(s) Dolby Cinema du site
-    select_by: str = "format"  # repérage des séances Dolby : « format » ou « room » (salle)
+    # Salle(s) à remonter (ex. la salle Dolby Cinema, pas les salles Atmos ni Dolby Vision).
+    # Vide : toutes les séances au format Dolby.
+    dolby_rooms: list[str] = Field(default_factory=list)
+    # « format » : format Dolby annoncé + salles cochées ; « room » : salles cochées seules
+    # (cinéma qui ne publie pas le format).
+    select_by: str = "format"
 
     @property
     def by_room(self) -> bool:

@@ -189,13 +189,14 @@ def test_room_dialog_detects_and_assigns_dolby_room(qtbot, monkeypatch):
 
     monkeypatch.setattr(settings_dialog, "get_api_key", lambda: "k")
     monkeypatch.setattr(client_mod.ApiCinemaClient, "cinema_rooms",
-                        lambda self, cid, day: [("Dolby Cinema", "DOLBY", 3), ("Kino 4", "2D", 4)])
+                        lambda self, cid, day: [("Dolby Cinema", "DOLBY", 3), ("Kino 7 Dolby Vision", "DOLBY", 2),
+                                                ("Kino 4 Atmos", "2D", 4)])
     cin = CinemaConfig(name="Mathäser", api_id="fs_a0025")
     dlg = settings_dialog.RoomDialog(None, cin)
     qtbot.addWidget(dlg)
     dlg._detect()
-    qtbot.waitUntil(lambda: dlg.list.count() == 2, timeout=5000)
-    checked = [dlg.list.item(i).data(0x0100) for i in range(2)
+    qtbot.waitUntil(lambda: dlg.list.count() == 3, timeout=5000)
+    checked = [dlg.list.item(i).data(0x0100) for i in range(3)
                if dlg.list.item(i).checkState() == settings_dialog.Qt.Checked]
     assert checked == ["Dolby Cinema"]
     dlg.by_format.setChecked(False)

@@ -73,24 +73,43 @@ Australie. Dans **Paramètres → Cinémas**, chaque cinéma a un **mode**.
 Un cinéma en mode automatique mais pas encore relié au service est traité en saisie manuelle,
 et l'aperçu le signale.
 
-### Salle Dolby de chaque cinéma
+### Salle Dolby de chaque cinéma : seules les salles choisies remontent
 
-Pour chaque cinéma automatique, l'application retient la **salle Dolby Cinema** publiée par le
-cinéma (par exemple « Salle DOLBY CINEMA » chez Pathé, « Dolby Cinema » chez Kinopolis). Elle la
-détecte toute seule à la première récupération ; elle apparaît dans **Paramètres → Cinémas**,
-colonne **Salle Dolby**, et à l'écran de récupération.
+Un même cinéma peut avoir une salle **Dolby Cinema**, des salles **Dolby Vision** et des salles
+**Atmos**. Le service des séances annonce « Dolby » aussi bien pour la salle Dolby Cinema que
+pour les salles Dolby Vision. Pour le mur d'images, **seules les séances de la salle Dolby
+Cinema comptent**.
 
-- Si une séance Dolby est annoncée **dans une autre salle**, l'aperçu le signale dans
-  « Points à vérifier » : vérifiez sur le site du cinéma.
-- Bouton **Salle Dolby…** : liste les salles publiées par le cinéma (une requête) pour cocher la
-  bonne, ou en ajouter une à la main.
-- Certains cinémas publient la salle mais pas le format Dolby. Dans **Salle Dolby…**, décochez
-  « le format Dolby annoncé » pour repérer leurs séances **par la salle**. Cette méthode demande
-  un peu plus de requêtes.
-- Quand un cinéma ne publie **ni le format ni la salle**, ses séances Dolby ne peuvent pas être
-  repérées : laissez-le en **saisie manuelle**. C'est le cas aujourd'hui de Traumpalast
-  Esslingen et de l'Odeon Luxe West End.
-  Le service des séances prévoit d'enrichir ces informations.
+Chaque cinéma a donc ses **salles retenues** (**Paramètres → Cinémas**, colonne **Salle Dolby**).
+**Seules les séances de ces salles remontent** dans le planning ; celles des autres salles sont
+ignorées.
+
+- **Choix automatique**, seulement quand il est sûr. L'application retient la salle toute seule :
+  - si **une seule** salle du cinéma annonce du Dolby ;
+  - ou si **une seule** salle s'appelle « Dolby Cinema » (par exemple « Salle DOLBY CINEMA »
+    chez Pathé, « Dolby Cinema » chez Kinopolis).
+- **Sinon, c'est à vous de choisir.** Si plusieurs salles annoncent du Dolby, l'aperçu affiche
+  « plusieurs salles annoncent du Dolby : choisissez la salle Dolby Cinema ». En attendant, toutes
+  leurs séances Dolby remontent.
+- **Choisir ou corriger** : sélectionnez le cinéma, puis **Salle Dolby…**.
+  1. **Détecter** liste les salles publiées par le cinéma, avec leur format (une requête). La
+     salle « Dolby Cinema » est pré-cochée quand elle est reconnaissable.
+  2. Cochez **seulement** la ou les salles à remonter : pas les salles Atmos, ni Dolby Vision.
+  3. Cliquez sur **Enregistrer**.
+- **Transparence** : quand des séances Dolby sont écartées parce qu'elles sont dans une autre
+  salle, « Points à vérifier » l'indique, par exemple « 4 séance(s) Dolby ignorée(s) en
+  « Salle 3 » (salle non retenue) ». Vérifiez sur le site du cinéma en cas de doute.
+- **Cinéma qui publie la salle mais pas le format Dolby** : dans **Salle Dolby…**, décochez
+  « Le cinéma annonce le format Dolby ». Toutes les séances de la salle cochée remontent alors.
+  Cette méthode demande un peu plus de requêtes.
+- **Cinéma qui ne publie pas ses salles** (les AMC aujourd'hui) : les séances au format Dolby
+  remontent sans tri par salle.
+- **Cinéma qui ne publie ni le format ni la salle** (aujourd'hui Traumpalast Esslingen et
+  Odeon Luxe West End) : ses séances Dolby ne peuvent pas être repérées. Laissez-le en
+  **saisie manuelle**.
+
+Changer de salle ne demande aucune nouvelle requête : les séances déjà récupérées sont triées
+à nouveau.
 
 ### Vérifier sur le site du cinéma
 
@@ -150,7 +169,7 @@ Si la feuille de cette semaine existe déjà, le bouton devient **Mettre à jour
 
 Une barre de progression avance cinéma par cinéma.
 
-- ✔ : les séances Dolby du cinéma ont été trouvées, avec sa salle Dolby.
+- ✔ : les séances Dolby du cinéma ont été trouvées, avec la salle retenue.
 - ✎ : cinéma en saisie manuelle. Ses lignes sont préparées et l'équipe complète les horaires.
 - ⚠ : le service n'a pas répondu pour ce cinéma, il devra être complété à la main dans Excel.
   Les autres cinémas sont quand même traités.
@@ -264,7 +283,8 @@ Empire 25, de Munich pour Kinopolis Mathäser, etc.
 | « Le nombre de recherches autorisées cette semaine est atteint » | Le compteur repart lundi. Complétez la feuille à la main d'ici là. |
 | Cinéma marqué *TO CHECK* | Complétez ses lignes à la main dans Excel. |
 | « Quelqu'un a modifié le classeur pendant la préparation » | Rien n'a été écrit. Cliquez sur **Réessayer**. |
-| « Séance Dolby annoncée en … hors de la salle Dolby habituelle » | Vérifiez sur le site du cinéma (double-clic sur son nom). Si la salle Dolby a changé de nom, mettez-la à jour avec **Salle Dolby…**. |
+| « … séance(s) Dolby ignorée(s) en « Salle … » » | Normal si c'est une salle Dolby Vision ou Atmos. Si c'est en fait la salle Dolby Cinema (renommée par le cinéma), cochez-la avec **Salle Dolby…**. |
+| « Plusieurs salles annoncent du Dolby » | **Paramètres → Cinémas → Salle Dolby…** : cochez seulement la salle Dolby Cinema. |
 | Un cinéma reste en saisie manuelle | **Paramètres → Cinémas** : reliez-le au service (pays couverts seulement), ou laissez-le en saisie manuelle. |
 
 **Sauvegardes** : avant chaque enregistrement, une copie du classeur est rangée dans le dossier

@@ -226,20 +226,59 @@ def test_dolby_week_falls_back_without_pro_filters(tmp_path):
     assert [s.id for s in res["a"]] == ["1"] and [s.id for s in res["b"]] == ["2"]
 
 
-def test_service_assigns_dolby_room_and_flags_other_rooms(config, region):
+def test_selected_rooms_filter_out_other_dolby_rooms(tmp_path):
+    """Plusieurs salles annoncent du Dolby (Dolby Cinema, Dolby Vision) : seule la salle cochée remonte."""
+    api = FakeApi([_row("1", "a", 2, 14, room="Salle DOLBY CINEMA"),
+                   _row("2", "a", 2, 15, room="Salle 3 Dolby Vision"),
+                   _row("3", "a", 2, 16, fmt="2D", room="Salle 7 Atmos")])
+    c = make_client(api, tmp_path)
+    res = c.dolby_week([DolbyTarget("a", rooms=("salle dolby cinema",))], WED)
+    assert [s.id for s in res["a"]] == ["1"]
+    assert c.ignored_rooms["a"] == {"Salle 3 Dolby Vision": 1}
+    # Changer de salle ne coûte aucune requête (cache gardé avant le choix des salles).
+    n = len(api.calls)
+    res = c.dolby_week([DolbyTarget("a", rooms=("Salle 3 Dolby Vision",))], WED)
+    assert [s.id for s in res["a"]] == ["2"] and len(api.calls) == n
+    # Sans salle choisie : toutes les séances au format Dolby.
+    assert [s.id for s in c.dolby_week([DolbyTarget("a")], WED)["a"]] == ["1", "2"]
+
+
+def _fetcher(shows):
+    def fetch(cinemas, week_start):
+        return {cc.name: list(shows.get(cc.name, [])) for cc in cinemas}
+
+    fetch.batch = True
+    fetch.ignored = {}
+    return fetch
+
+
+def test_service_auto_assigns_only_a_safe_dolby_room(config, region):
+    from avp_schedule.config.settings import FilmCatalog
+
+    massy, rennes = region.cinemas[0], region.cinemas[1]
+    st = lambda h, room: ApiShowtime(datetime(2026, 12, 2, h), "DOLBY", MOVIE_A, "m1", room=room)  # noqa: E731
+    shows = {
+        # Une salle s'appelle « Dolby Cinema » : choisie, l'autre est ignorée et signalée.
+        massy.name: [st(14, "Salle DOLBY CINEMA"), st(18, "Salle 4 Dolby Vision")],
+        # Deux salles sans indice : rien n'est choisi, l'aperçu demande de choisir.
+        rennes.name: [st(14, "Salle 1"), st(18, "Salle 2")],
+    }
+    plan = service.build_week_plan(config, region, FilmCatalog(), WED, _fetcher(shows))
+    assert massy.dolby_rooms == ["Salle DOLBY CINEMA"] and plan.config_changed
+    m, r = plan.cinemas[0], plan.cinemas[1]
+    assert len(m.showtimes) == 1
+    assert any("Salle 4 Dolby Vision" in w and "ignorée" in w for w in m.warnings)
+    assert rennes.dolby_rooms == [] and len(r.showtimes) == 2
+    assert any("plusieurs salles" in w for w in r.warnings)
+
+
+def test_service_reports_rooms_ignored_by_the_client(config, region):
     from avp_schedule.config.settings import FilmCatalog
 
     massy = region.cinemas[0]
-    shows = {"Pathe Massy (Paris Suburb)": [
-        ApiShowtime(datetime(2026, 12, 2, 14), "DOLBY", MOVIE_A, "m1", room="Salle DOLBY CINEMA")]}
-
-    def fetch(cinemas, week_start):
-        return {cc.name: shows.get(cc.name, []) for cc in cinemas}
-
-    fetch.batch = True
+    massy.dolby_rooms = ["Salle DOLBY CINEMA"]
+    fetch = _fetcher({massy.name: [ApiShowtime(datetime(2026, 12, 2, 14), "DOLBY", MOVIE_A, "m1",
+                                               room="Salle DOLBY CINEMA")]})
+    fetch.ignored = {massy.name: {"Salle 3 Dolby Vision": 5}}
     plan = service.build_week_plan(config, region, FilmCatalog(), WED, fetch)
-    assert massy.dolby_rooms == ["Salle DOLBY CINEMA"] and plan.config_changed
-    shows["Pathe Massy (Paris Suburb)"].append(
-        ApiShowtime(datetime(2026, 12, 2, 18), "DOLBY", MOVIE_A, "m1", room="Salle 5"))
-    plan = service.build_week_plan(config, region, FilmCatalog(), WED, fetch)
-    assert any("Salle 5" in w for w in plan.cinemas[0].warnings)
+    assert any("5 séance(s) Dolby ignorée(s) en « Salle 3 Dolby Vision »" in w for w in plan.cinemas[0].warnings)
