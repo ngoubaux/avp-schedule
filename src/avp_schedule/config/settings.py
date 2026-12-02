@@ -206,6 +206,25 @@ class FilmCatalog(BaseModel):
         _atomic_write(path, yaml.safe_dump(self.model_dump(), allow_unicode=True, sort_keys=True))
 
 
+BUNDLE_FORMAT = "avp-schedule-config/1"
+
+
+def export_bundle(path: Path, config: AppConfig, catalog: FilmCatalog) -> None:
+    """Fichier unique (YAML) pour installer la même configuration sur un autre poste.
+
+    La clé d'API n'en fait jamais partie (elle reste dans le trousseau).
+    """
+    data = {"format": BUNDLE_FORMAT, "config": config.model_dump(), "films": catalog.model_dump()}
+    _atomic_write(path, yaml.safe_dump(data, allow_unicode=True, sort_keys=False))
+
+
+def import_bundle(path: Path) -> tuple[AppConfig, FilmCatalog]:
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or data.get("format") != BUNDLE_FORMAT:
+        raise ValueError("format de fichier inconnu")
+    return AppConfig.model_validate(data["config"]), FilmCatalog.model_validate(data.get("films") or {})
+
+
 def _atomic_write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")

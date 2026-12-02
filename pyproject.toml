@@ -19,7 +19,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-qt>=4.4", "respx>=0.21", "pyinstaller>=6.6"]
+dev = ["pytest>=8", "pytest-qt>=4.4", "pyinstaller>=6.6", "pillow>=10"]
 
 [project.scripts]
 avp-schedule-cli = "avp_schedule.cli:app"
@@ -31,7 +31,7 @@ avp-schedule = "avp_schedule.gui.app:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-avp_schedule = ["resources/*"]
+avp_schedule = ["resources/*.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

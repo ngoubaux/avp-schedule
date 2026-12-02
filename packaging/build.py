@@ -5,6 +5,7 @@
 Résultat : dist/AVP Schedule.exe (Windows) ou dist/AVP Schedule.app (macOS).
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -19,6 +20,8 @@ args = [
     "--noconfirm",
     "--clean",
     "--paths", str(ROOT / "src"),
+    "--icon", str(ROOT / "src" / "avp_schedule" / "resources" / "icon.png"),
+    "--add-data", f"{ROOT / 'src' / 'avp_schedule' / 'resources'}{os.pathsep}avp_schedule/resources",
     # Trousseaux du système pour la clé d'API.
     "--collect-submodules", "keyring.backends",
     "--copy-metadata", "keyring",

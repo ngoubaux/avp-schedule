@@ -13,14 +13,31 @@ Il ne vous reste qu'à vérifier, puis à enregistrer.
 
 | Ordinateur | Fichier à télécharger | Installation |
 |---|---|---|
-| Windows | `AVP-Schedule-Windows.zip` | Décompressez, puis double-cliquez sur **AVP Schedule.exe**. |
-| Mac | `AVP-Schedule-macOS.dmg` | Ouvrez le fichier, puis glissez **AVP Schedule** dans *Applications*. |
+| Windows 10 / 11 | `AVP-Schedule-Windows.zip` | Décompressez, puis double-cliquez sur **AVP Schedule.exe**. Le premier démarrage prend quelques secondes. |
+| Mac (puce Apple M1 et plus récents) | `AVP-Schedule-macOS.dmg` | Ouvrez le fichier, puis glissez **AVP Schedule** dans *Applications*. |
 
-> **Mac, premier lancement** : l'application n'est pas encore signée par Apple. Faites un
-> **clic droit → Ouvrir**, puis confirmez avec **Ouvrir**. Les fois suivantes, un double-clic suffit.
+> **Mac, premier lancement** : l'application n'est pas encore signée par Apple, et macOS
+> refuse d'abord de l'ouvrir.
+> 1. Double-cliquez dessus une première fois, puis fermez le message.
+> 2. Ouvrez **Réglages Système → Confidentialité et sécurité**.
+> 3. En bas de la page, cliquez sur **Ouvrir quand même**, puis confirmez.
 >
-> **Windows** : si un écran bleu « Windows a protégé votre ordinateur » apparaît, cliquez sur
+> Les fois suivantes, un double-clic suffit.
+>
+> **Windows** : si l'écran « Windows a protégé votre ordinateur » apparaît, cliquez sur
 > **Informations complémentaires → Exécuter quand même**.
+
+### Installer sur un autre ordinateur avec la même configuration
+
+Sur l'ordinateur déjà configuré :
+1. Ouvrez **Paramètres → Général → Exporter la configuration…**. Vous obtenez un fichier `.avp`
+   qui contient les régions, les cinémas déjà reliés, les vidéos et les films déjà choisis.
+2. Copiez ce fichier sur le nouvel ordinateur.
+
+Sur le nouvel ordinateur :
+1. Ouvrez **Paramètres → Général → Importer une configuration…** et choisissez le fichier `.avp`.
+2. Choisissez le classeur de chaque région (onglet **Régions**).
+3. Saisissez la clé d'API (onglet **Clé d'API**) : elle ne fait jamais partie du fichier exporté.
 
 ## Premier lancement (une seule fois)
 

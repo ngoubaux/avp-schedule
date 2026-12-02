@@ -28,7 +28,8 @@ jobs:
 
   build:
     needs: tests
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    # Exécutables à chaque envoi (téléchargeables dans l'onglet Actions), publiés sur un tag v*.
+    if: github.event_name != 'pull_request'
     strategy:
       matrix:
         os: [windows-latest, macos-latest]
@@ -40,6 +41,12 @@ jobs:
           python-version: "3.12"
       - run: pip install -e ".[dev]"
       - run: python packaging/build.py
+      - name: Vérification du démarrage
+        shell: bash
+        env:
+          AVP_SCHEDULE_SMOKE_TEST: "1"
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then "dist/AVP Schedule.exe"; else "dist/AVP Schedule.app/Contents/MacOS/AVP Schedule"; fi
       - name: Paquet Windows
         if: runner.os == 'Windows'
         shell: pwsh

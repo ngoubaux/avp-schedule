@@ -117,8 +117,12 @@ La clé d'API est lue dans le trousseau du système, ou dans la variable `AVP_AP
 
 Le workflow GitHub Actions `.github/workflows/build.yml` :
 - lance les tests à chaque push ;
-- construit le `.zip` Windows et le `.dmg` macOS sur un tag `v*`, ou sur un lancement manuel ;
-- publie ces fichiers dans une *Release*.
+- construit ensuite le `.zip` Windows et le `.dmg` macOS (Apple Silicon), et vérifie que
+  l'exécutable démarre (`AVP_SCHEDULE_SMOKE_TEST=1`). Les fichiers se téléchargent dans
+  l'onglet *Actions*, section *Artifacts* du run ;
+- sur un tag `v*`, publie aussi ces fichiers dans une *Release*.
+
+L'icône est générée par `scripts/make_icon.py`.
 
 L'application n'est pas signée, ce qui provoque un avertissement au premier lancement (voir
 le guide). Une signature et une notarisation sont possibles avec un compte Apple Developer et un

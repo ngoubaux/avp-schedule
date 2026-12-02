@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import logging
+import os
 import sys
 from logging.handlers import RotatingFileHandler
+from pathlib import Path
 
+from PySide6.QtCore import QTimer
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget
 
 from .. import __version__
@@ -79,6 +83,9 @@ def main() -> int:
     setup_logging()
     app = QApplication(sys.argv)
     app.setApplicationName("AVP Schedule")
+    icon = Path(__file__).resolve().parents[1] / "resources" / "icon.png"
+    if icon.exists():
+        app.setWindowIcon(QIcon(str(icon)))
     f = app.font()
     if f.pointSizeF() < 11:
         f.setPointSizeF(11)
@@ -91,6 +98,9 @@ def main() -> int:
 
     sys.excepthook = excepthook
     win.show()
+    if os.environ.get("AVP_SCHEDULE_SMOKE_TEST"):
+        # Vérification de l'exécutable en CI : la fenêtre s'ouvre puis se ferme.
+        QTimer.singleShot(2000, app.quit)
     return app.exec()
 
 

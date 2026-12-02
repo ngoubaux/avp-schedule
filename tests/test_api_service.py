@@ -134,3 +134,18 @@ def test_import_cinemas_and_next_week(sample_path):
     assert service.import_cinemas(sample_path, reg) == 0  # liste conservée d'une fois à l'autre
     assert service.sheet_region_name(sample_path) == "France"
     assert service.next_week_start(sample_path) == date(2026, 12, 2)
+
+
+def test_search_cinemas_by_name_then_city():
+    import json as _json
+
+    def handler(req):
+        body = _json.loads(req.content)
+        if "q" in body:
+            return httpx.Response(200, json={"data": [{"id": "a", "name": "Cinemassy", "city": "Massy"}]})
+        assert body["city"] == "Massy"
+        return httpx.Response(200, json={"data": [{"id": "a", "name": "Cinemassy", "city": "Massy"},
+                                                  {"id": "b", "name": "Pathe", "city": "Massy"}]})
+
+    res = make_client(handler).search_cinemas("massy")
+    assert [c.id for c in res] == ["a", "b"]

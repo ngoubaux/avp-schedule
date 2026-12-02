@@ -32,7 +32,14 @@ from pathlib import Path
 
 from .. import service
 from ..api.client import ApiCinemaClient, get_api_key, set_api_key
-from ..config.settings import COUNTRIES, CinemaConfig, GenreRule, cache_dir
+from ..config.settings import (
+    COUNTRIES,
+    CinemaConfig,
+    GenreRule,
+    cache_dir,
+    export_bundle,
+    import_bundle,
+)
 from .common import run_task, show_error
 from .state import AppState
 
@@ -566,7 +573,67 @@ class SettingsDialog(QDialog):
         self.all_day = QCheckBox("Écrire « All Day » quand un seul film est joué dans la journée")
         self.all_day.setChecked(self.cfg.all_day_enabled)
         f.addRow("", self.all_day)
+
+        f.addRow(QLabel("<br><b>Partager la configuration</b>"))
+        share = QLabel("Pour installer l'outil sur un autre ordinateur sans tout refaire : exportez "
+                       "la configuration (régions, cinémas reliés, vidéos, films déjà choisis), puis "
+                       "importez-la sur l'autre poste. La clé d'API n'est pas incluse.")
+        share.setWordWrap(True)
+        share.setStyleSheet("color:gray")
+        f.addRow(share)
+        row = QHBoxLayout()
+        exp = QPushButton("Exporter la configuration…")
+        exp.clicked.connect(self._export)
+        imp = QPushButton("Importer une configuration…")
+        imp.clicked.connect(self._import)
+        row.addWidget(exp)
+        row.addWidget(imp)
+        row.addStretch(1)
+        f.addRow(row)
         return w
+
+    def _export(self) -> None:
+        path, _ = QFileDialog.getSaveFileName(self, "Exporter la configuration",
+                                              str(Path.home() / "AVP Schedule - configuration.avp"),
+                                              "Configuration AVP Schedule (*.avp)")
+        if not path:
+            return
+        try:
+            export_bundle(Path(path), self.cfg, self.state.catalog)
+        except Exception as e:  # noqa: BLE001
+            show_error(self, e)
+            return
+        QMessageBox.information(self, "Configuration exportée", f"Fichier créé :\n{path}")
+
+    def _import(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Importer une configuration", str(Path.home()),
+                                              "Configuration AVP Schedule (*.avp)")
+        if not path:
+            return
+        try:
+            cfg, catalog = import_bundle(Path(path))
+        except Exception:  # noqa: BLE001
+            show_error(self, ValueError("Ce fichier n'est pas une configuration AVP Schedule valide."))
+            return
+        # Les classeurs sont propres à chaque ordinateur : à rechoisir.
+        for reg in cfg.regions:
+            reg.workbook = None
+        self.cfg = cfg
+        self.state.catalog.films.update(catalog.films)
+        self.state.catalog.history.update(catalog.history)
+        self.state.catalog.history_titles.update(catalog.history_titles)
+        self.state.catalog.save()
+        self.edit_region = self.cfg.current().name
+        self._fill_regions()
+        self._fill_region_combo()
+        self._fill_cinemas()
+        self.lead.setValue(self.cfg.lead_minutes)
+        self.all_day.setChecked(self.cfg.all_day_enabled)
+        QMessageBox.information(
+            self, "Configuration importée",
+            f"{len(cfg.regions)} région(s) importée(s). Choisissez maintenant le classeur Excel "
+            "de chaque région (onglet Régions), puis cliquez sur Enregistrer.")
+        self.show_tab("regions")
 
     # --- Enregistrement ---
     def _store_key(self) -> bool:

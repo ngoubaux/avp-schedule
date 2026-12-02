@@ -188,12 +188,25 @@ class ApiCinemaClient:
         return self.quota
 
     def search_cinemas(self, query: str, country: str = "FR", limit: int = 20) -> list[ApiCinema]:
-        body = {"q": query, "country": country, "limit": limit}
-        data = self._request("POST", "/v1/cinemas/search", json=body)
-        return [
-            ApiCinema(c["id"], c.get("name", ""), c.get("city", ""), c.get("postalCode"))
-            for c in data.get("data", [])
-        ]
+        """Cinémas dont le nom contient ``query``, puis ceux de la ville ``query``.
+
+        Certains cinémas sont enregistrés sous un nom court (ex. « Pathe » à
+        Massy) : la recherche par ville les retrouve.
+        """
+        found: dict[str, ApiCinema] = {}
+        for body in ({"q": query, "country": country, "limit": limit},
+                     {"city": query.strip().title(), "country": country, "limit": limit}):
+            try:
+                data = self._request("POST", "/v1/cinemas/search", json=body)
+            except ApiError as e:
+                if not found and not e.retryable:
+                    raise
+                continue
+            for c in data.get("data", []):
+                found.setdefault(
+                    c["id"], ApiCinema(c["id"], c.get("name", ""), c.get("city", ""), c.get("postalCode"))
+                )
+        return list(found.values())
 
     def week_showtimes(
         self, cinema_id: str, week_start: date, *, force: bool = False

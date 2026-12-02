@@ -80,3 +80,21 @@ def test_each_region_writes_its_own_workbook(tmp_path):
     de = reader.load(de_wb).worksheets[0]
     assert fr["A3"].value == "France" and fr["A4"].value == "Paris"
     assert de["A3"].value == "Deutschland" and de["A4"].value == "Berlin"
+
+
+def test_config_bundle_roundtrip_without_api_key(tmp_path):
+    from avp_schedule.config.settings import FilmCatalog, FilmEntry, export_bundle, import_bundle
+
+    cfg = AppConfig(lead_minutes=15)
+    cfg.current().cinemas = [CinemaConfig(name="Pathe Massy", api_id="cnc_723760")]
+    cat = FilmCatalog()
+    cat.remember("tmdb:1", FilmEntry(sheet_title="Focker In-Law", content="Rom Com"))
+    p = tmp_path / "conf.avp"
+    export_bundle(p, cfg, cat)
+    assert "ac_live" not in p.read_text(encoding="utf-8")
+    cfg2, cat2 = import_bundle(p)
+    assert cfg2.current().cinemas[0].api_id == "cnc_723760"
+    assert cat2.films["tmdb:1"].content == "Rom Com"
+    (tmp_path / "bad.avp").write_text("hello: world", encoding="utf-8")
+    with pytest.raises(ValueError):
+        import_bundle(tmp_path / "bad.avp")
