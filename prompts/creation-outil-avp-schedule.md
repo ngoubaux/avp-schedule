@@ -65,14 +65,24 @@ Analyse `samples/AVP_Schedule_France.xlsx` avant d'écrire du code. Ce qu'on sai
 
 Chaque ligne du classeur est une **plage de diffusion** : le mur montre le contenu du film indiqué, de l'heure de début à l'heure de fin.
 
-**Hypothèse par défaut**, à confirmer avec l'utilisateur et à rendre configurable :
+**Règle métier validée** (paramètre `X` = avance d'affichage, en minutes) :
 
-- le mur annonce la **prochaine séance Dolby** et bascule sur le film suivant au début de chaque séance ;
-- la dernière plage de la journée se termine en `eod` ;
-- les plages consécutives d'un même film sont fusionnées ;
-- un film unique toute la journée donne `All Day`.
+Pour un cinéma et un jour donnés, trie les séances **Dolby Cinema** par heure de début : `S1, S2, …, Sn`. Chaque séance `Si` du film `Fi` donne une plage :
 
-**Étape 0 obligatoire** : écris un script de rétro-analyse qui relit les feuilles historiques. Montre-moi 3 exemples concrets (cinéma + jour) en expliquant comment la règle retrouve les heures saisies. Ne développe pas la suite avant ma validation.
+- **début** = `Si − X` ;
+- **fin** = `S(i+1) − X`, c'est-à-dire `X` avant la **séance Dolby suivante, quel que soit son film**. Pour la dernière séance du jour, la fin vaut `eod`.
+
+Compléments :
+
+- **Fusion** : des séances consécutives du **même film** forment une seule plage, du début de la première à la fin de la dernière. Le classeur n'a donc qu'une ligne par changement de film.
+- **Une ligne du classeur par plage**, dans l'ordre chronologique du mercredi. Pour les autres jours de la semaine, l'outil réutilise la ligne existante du même film au même rang si elle est libre ce jour-là, et ajoute une ligne sinon. Le but est de garder une feuille compacte, comme l'exemple : quelques lignes par cinéma, chaque jour rempli sur sa paire de colonnes.
+- **Aucune séance Dolby** dans la journée : la paire de colonnes reste vide. Si un cinéma n'a aucune séance de la semaine, la mention `No shows in Dolby Cinema` est écrite dans une cellule fusionnée.
+- **`All Day`** est une option désactivée par défaut. Si elle est activée, un seul film dans la journée donne `All Day`, avec la paire fusionnée, au lieu de « début / eod ».
+- **Paramétrage de `X`** : une valeur globale dans la configuration, avec la possibilité de la surcharger par cinéma, et l'option `--lead-minutes` en ligne de commande. **Demande-moi la valeur par défaut** au premier lancement de `init`.
+- Les heures calculées restent exactes : aucun arrondi.
+- **Cas limite** : si `Si − X` tombe avant la fin de la plage précédente, ce qui arrive avec deux séances très rapprochées, la plage précédente est raccourcie. Une plage de durée nulle ou négative est supprimée, et l'outil le signale dans le rapport.
+
+**Étape 0 obligatoire** : implémente cette règle seule, comme une fonction pure, avec ses tests unitaires (cas nominal, fusion, dernière séance → `eod`, séances rapprochées, journée sans séance). Ensuite, relis les feuilles historiques du classeur exemple et **estime la valeur de `X` habituellement utilisée** à partir des écarts entre les plages saisies. Montre-moi 3 exemples concrets (cinéma + jour) avant de continuer.
 
 ## Choix du contenu du mur
 
