@@ -1,0 +1,329 @@
+"""Écran 4 : aperçu de la feuille, modifiable avant l'enregistrement."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import time
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QBrush, QFont
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QSpinBox,
+    QSplitter,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from .. import service
+from ..domain.models import (
+    ALL_DAY, DAY_NAMES_EN, EOD, NO_AVP, NO_SHOWS, TO_CHECK, Segment,
+)
+from ..domain.week import sheet_name, week_days
+from .common import DAY_HEADER, GREEN, NO_WALL, TO_CHECK as TO_CHECK_COLOR, Page, primary_button, run_task, show_error
+from .state import AppState
+
+NCOLS = 17  # A..Q
+
+
+@dataclass
+class RowRef:
+    kind: str  # header | cinema | film | special
+    cinema: int = -1
+    row: int = -1
+
+
+_TIME = re.compile(r"^\s*(\d{1,2})\s*[:hH.]\s*(\d{2})\s*([AaPp][Mm])?\s*$")
+
+
+def parse_time_text(text: str) -> time | str | None:
+    """« 13:45 », « 13h45 », « 1:45 PM », « eod », vide → valeur ; sinon ValueError."""
+    t = text.strip()
+    if not t:
+        return None
+    if t.lower() == EOD:
+        return EOD
+    m = _TIME.match(t)
+    if not m:
+        raise ValueError(t)
+    h, mi, ap = int(m.group(1)), int(m.group(2)), (m.group(3) or "").lower()
+    if ap == "pm" and h < 12:
+        h += 12
+    if ap == "am" and h == 12:
+        h = 0
+    if not (0 <= h < 24 and 0 <= mi < 60):
+        raise ValueError(t)
+    return time(h, mi)
+
+
+def fmt_time(t: time | None) -> str:
+    return "" if t is None else f"{t.hour:d}:{t.minute:02d}"
+
+
+class PreviewPage(Page):
+    back = Signal()
+    saved = Signal(str, str)  # nom de feuille, résumé
+
+    def __init__(self, state: AppState):
+        super().__init__(
+            "Aperçu de la feuille",
+            "Voici la feuille telle qu'elle sera écrite dans le classeur. Vous pouvez corriger "
+            "un titre, une vidéo ou un horaire (ex. 13:45 ou eod) en double-cliquant dessus. "
+            "Les cases orange sont à vérifier.",
+        )
+        self.state = state
+        self.refs: list[RowRef] = []
+        self._filling = False
+
+        top = QHBoxLayout()
+        top.addWidget(QLabel("Avance d'affichage avant chaque séance :"))
+        self.lead = QSpinBox()
+        self.lead.setRange(0, 120)
+        self.lead.setSuffix(" min")
+        self.lead.setToolTip("Le mur affiche le film X minutes avant la séance")
+        self.lead.valueChanged.connect(self._lead_changed)
+        top.addWidget(self.lead)
+        self.lead_note = QLabel()
+        self.lead_note.setStyleSheet("color:gray")
+        top.addWidget(self.lead_note, 1)
+        self.layout_.addLayout(top)
+
+        split = QSplitter(Qt.Horizontal)
+        self.table = QTableWidget(0, NCOLS)
+        self.table.horizontalHeader().setVisible(True)
+        self.table.verticalHeader().setVisible(False)
+        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.table.itemChanged.connect(self._edited)
+        self.table.setHorizontalHeaderLabels([chr(ord("A") + i) for i in range(NCOLS)])
+        hh = self.table.horizontalHeader()
+        hh.setSectionResizeMode(QHeaderView.Interactive)
+        self.table.setColumnWidth(0, 260)
+        self.table.setColumnWidth(1, 140)
+        for c in range(2, NCOLS):
+            self.table.setColumnWidth(c, 72)
+        split.addWidget(self.table)
+
+        side = QWidget()
+        sl = QVBoxLayout(side)
+        sl.setContentsMargins(0, 0, 0, 0)
+        sl.addWidget(QLabel("<b>Points à vérifier</b>"))
+        self.warnings = QListWidget()
+        self.warnings.setWordWrap(True)
+        self.warnings.itemClicked.connect(self._goto)
+        sl.addWidget(self.warnings)
+        split.addWidget(side)
+        split.setStretchFactor(0, 4)
+        split.setStretchFactor(1, 1)
+        self.layout_.addWidget(split, 1)
+
+        row = QHBoxLayout()
+        b = QPushButton("Retour aux films")
+        b.clicked.connect(self.back.emit)
+        row.addWidget(b)
+        row.addStretch(1)
+        self.save_btn = primary_button("Enregistrer dans le classeur")
+        self.save_btn.clicked.connect(self._save)
+        row.addWidget(self.save_btn)
+        self.layout_.addLayout(row)
+
+    # -- affichage --
+    def on_enter(self) -> None:
+        self.lead.blockSignals(True)
+        self.lead.setValue(self.state.plan.lead_minutes)
+        self.lead.blockSignals(False)
+        self.lead_note.setText("")
+        self.fill()
+
+    def fill(self) -> None:
+        plan = self.state.plan
+        self._filling = True
+        t = self.table
+        t.clearSpans()
+        t.setRowCount(0)
+        self.refs = []
+        bold = QFont()
+        bold.setBold(True)
+
+        def add(ref: RowRef, values: dict[int, str], bg=None, editable=()) -> int:
+            r = t.rowCount()
+            t.insertRow(r)
+            for c in range(NCOLS):
+                it = QTableWidgetItem(values.get(c, ""))
+                if c not in editable:
+                    it.setFlags(it.flags() & ~Qt.ItemIsEditable)
+                if bg is not None and (c == 0 or ref.kind == "header"):
+                    it.setBackground(QBrush(bg))
+                t.setItem(r, c, it)
+            self.refs.append(ref)
+            return r
+
+        days = week_days(plan.week_start)
+        r = add(RowRef("header"), {2 + 2 * i: n for i, n in enumerate(DAY_NAMES_EN)} | {16: "Complete"})
+        for c in range(2, 16):
+            t.item(r, c).setBackground(QBrush(DAY_HEADER))
+            t.item(r, c).setFont(bold)
+        for i in range(7):
+            t.setSpan(r, 2 + 2 * i, 1, 2)
+            t.item(r, 2 + 2 * i).setTextAlignment(Qt.AlignCenter)
+        r = add(RowRef("header"), {2 + 2 * i: f"{d:%d/%m}" for i, d in enumerate(days)})
+        for i in range(7):
+            t.setSpan(r, 2 + 2 * i, 1, 2)
+            t.item(r, 2 + 2 * i).setTextAlignment(Qt.AlignCenter)
+        r = add(RowRef("header"), {0: plan.region, 1: "Content"})
+        t.item(r, 0).setFont(bold)
+        t.item(r, 1).setFont(bold)
+
+        walls = [(i, c) for i, c in enumerate(plan.cinemas) if c.has_wall]
+        others = [(i, c) for i, c in enumerate(plan.cinemas) if not c.has_wall]
+        for ci, c in walls:
+            add(RowRef("cinema", ci), {0: c.name}, GREEN)
+            if c.error:
+                rr = add(RowRef("special", ci), {0: TO_CHECK, 1: TO_CHECK})
+                for col in range(0, 16):
+                    t.item(rr, col).setBackground(QBrush(TO_CHECK_COLOR))
+                t.item(rr, 0).setToolTip(c.error)
+                continue
+            if not c.rows:
+                rr = add(RowRef("special", ci), {2: NO_SHOWS})
+                t.setSpan(rr, 2, 1, 14)
+                t.item(rr, 2).setTextAlignment(Qt.AlignCenter)
+                continue
+            for ri, row in enumerate(c.rows):
+                film = plan.films.get(row.film_key)
+                vals = {0: film.sheet_title if film else row.film_key,
+                        1: (film.content if film and film.content else TO_CHECK)}
+                for d, seg in row.slots.items():
+                    if seg.all_day:
+                        vals[2 + 2 * d] = ALL_DAY
+                    else:
+                        vals[2 + 2 * d] = fmt_time(seg.start)
+                        vals[3 + 2 * d] = EOD if seg.end is None else fmt_time(seg.end)
+                editable = set(range(0, 16))
+                rr = add(RowRef("film", ci, ri), vals, editable=editable)
+                if not (film and film.content):
+                    t.item(rr, 1).setBackground(QBrush(TO_CHECK_COLOR))
+                for d, seg in row.slots.items():
+                    if seg.all_day:
+                        t.setSpan(rr, 2 + 2 * d, 1, 2)
+        for ci, c in others:
+            rr = add(RowRef("cinema", ci), {0: c.name, 1: NO_AVP}, GREEN)
+            for col in range(1, 16):
+                t.item(rr, col).setBackground(QBrush(NO_WALL))
+        self._filling = False
+        self._fill_warnings()
+
+    def _fill_warnings(self) -> None:
+        plan = self.state.plan
+        self.warnings.clear()
+        for ci, c in enumerate(plan.cinemas):
+            msgs = list(c.warnings)
+            if c.error:
+                msgs.insert(0, f"à compléter à la main : {c.error}")
+            for m in msgs:
+                it = QListWidgetItem(f"{c.name} — {m}")
+                it.setData(Qt.UserRole, ci)
+                self.warnings.addItem(it)
+        for f in plan.films_missing_content():
+            self.warnings.addItem(QListWidgetItem(f"{f.title} — choisir une vidéo"))
+        if not self.warnings.count():
+            self.warnings.addItem("Aucun point à vérifier.")
+
+    def _goto(self, item: QListWidgetItem) -> None:
+        ci = item.data(Qt.UserRole)
+        if ci is None:
+            return
+        for r, ref in enumerate(self.refs):
+            if ref.kind == "cinema" and ref.cinema == ci:
+                self.table.selectRow(r)
+                self.table.scrollToItem(self.table.item(r, 0))
+                return
+
+    # -- modifications --
+    def _lead_changed(self, v: int) -> None:
+        service.recompute(self.state.plan, self.state.config, lead_minutes=v)
+        self.lead_note.setText("Horaires recalculés (les corrections d'horaires faites à la main sont annulées).")
+        self.fill()
+
+    def _edited(self, item: QTableWidgetItem) -> None:
+        if self._filling:
+            return
+        ref = self.refs[item.row()]
+        if ref.kind != "film":
+            return
+        plan = self.state.plan
+        row = plan.cinemas[ref.cinema].rows[ref.row]
+        film = plan.films.get(row.film_key)
+        col = item.column()
+        text = item.text().strip()
+        if col == 0 and film:
+            # Le titre est celui du film : il change partout dans la feuille.
+            film.sheet_title = text or film.title
+            self.fill()
+            return
+        if col == 1 and film:
+            film.content = None if text in ("", TO_CHECK) else text
+            self.fill()
+            return
+        if not 2 <= col < 16:
+            return
+        d, is_end = (col - 2) // 2, (col - 2) % 2 == 1
+        try:
+            val = parse_time_text(text)
+        except ValueError:
+            self._status(f"« {text} » n'est pas un horaire. Écrivez par exemple 13:45, ou eod.")
+            self.fill()
+            return
+        seg = row.slots.get(d)
+        if val is None:
+            if not is_end:
+                row.slots.pop(d, None)
+            elif seg:
+                row.slots[d] = Segment(seg.film_key, seg.start, None)
+        elif is_end:
+            start = seg.start if seg else None
+            row.slots[d] = Segment(row.film_key, start, None if val == EOD else val)
+        else:
+            if val == EOD:
+                self._status("« eod » se met dans la colonne de fin.")
+            else:
+                row.slots[d] = Segment(row.film_key, val, seg.end if seg else None)
+        self.fill()
+
+    def _status(self, msg: str) -> None:
+        self.lead_note.setText(msg)
+
+    # -- enregistrement --
+    def _save(self) -> None:
+        plan = self.state.plan
+        missing = [r for c in plan.cinemas for r in c.rows
+                   for s in r.slots.values() if not s.all_day and s.start is None]
+        if missing:
+            self._status("Une plage n'a pas d'heure de début : complétez-la avant d'enregistrer.")
+            return
+        self.save_btn.setEnabled(False)
+
+        def job():
+            bkp = service.save_week(plan, self.state.workbook, self.state.catalog)
+            self.state.catalog.save()
+            return bkp
+
+        run_task(job, on_done=self._saved, on_error=self._failed)
+
+    def _saved(self, bkp) -> None:
+        self.save_btn.setEnabled(True)
+        self.state.last_backup = bkp
+        self.state.config.save()
+        self.saved.emit(sheet_name(self.state.plan.week_start), service.summary(self.state.plan))
+
+    def _failed(self, err: Exception) -> None:
+        self.save_btn.setEnabled(True)
+        show_error(self, err, retry=self._save)

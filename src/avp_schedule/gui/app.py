@@ -1,0 +1,95 @@
+"""Fenêtre principale et point d'entrée de l'application graphique."""
+
+from __future__ import annotations
+
+import logging
+import sys
+from logging.handlers import RotatingFileHandler
+
+from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget
+
+from .. import __version__
+from ..config.settings import log_dir
+from .common import show_error
+from .pages import DonePage, FetchPage, FilmsPage, HomePage
+from .preview import PreviewPage
+from .settings_dialog import SettingsDialog
+from .state import AppState
+
+
+def setup_logging() -> None:
+    handler = RotatingFileHandler(log_dir() / "avp-schedule.log", maxBytes=1_000_000,
+                                  backupCount=3, encoding="utf-8")
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    root = logging.getLogger()
+    root.setLevel(logging.INFO)
+    root.addHandler(handler)
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, state: AppState | None = None):
+        super().__init__()
+        self.state = state or AppState.load()
+        self.setWindowTitle(f"AVP Schedule {__version__}")
+        self.resize(1200, 760)
+
+        self.stack = QStackedWidget()
+        self.setCentralWidget(self.stack)
+        self.home = HomePage(self.state)
+        self.fetch = FetchPage(self.state)
+        self.films = FilmsPage(self.state)
+        self.preview = PreviewPage(self.state)
+        self.done = DonePage(self.state)
+        for p in (self.home, self.fetch, self.films, self.preview, self.done):
+            self.stack.addWidget(p)
+
+        self.home.start_week.connect(self._start)
+        self.home.open_settings.connect(self.open_settings)
+        self.fetch.cancelled.connect(lambda: self.go(self.home))
+        self.fetch.finished.connect(lambda: self.go(self.films))
+        self.films.back.connect(lambda: self.go(self.home))
+        self.films.finished.connect(lambda: self.go(self.preview))
+        self.preview.back.connect(lambda: self.go(self.films))
+        self.preview.saved.connect(self._saved)
+        self.done.home.connect(lambda: self.go(self.home))
+        self.go(self.home)
+
+    def go(self, page) -> None:
+        self.stack.setCurrentWidget(page)
+        page.on_enter()
+
+    def _start(self, week) -> None:
+        self.go(self.fetch)
+        self.fetch.start(week)
+
+    def _saved(self, sheet: str, summary: str) -> None:
+        self.go(self.done)
+        self.done.show_result(sheet, summary)
+
+    def open_settings(self) -> None:
+        dlg = SettingsDialog(self, self.state, first_run=not self.state.config.first_run_done)
+        if dlg.exec():
+            self.home.refresh()
+
+
+def main() -> int:
+    setup_logging()
+    app = QApplication(sys.argv)
+    app.setApplicationName("AVP Schedule")
+    f = app.font()
+    if f.pointSizeF() < 11:
+        f.setPointSizeF(11)
+        app.setFont(f)
+    win = MainWindow()
+
+    def excepthook(exc_type, exc, tb):
+        logging.getLogger("avp_schedule").error("Erreur non gérée", exc_info=(exc_type, exc, tb))
+        show_error(win, exc)
+
+    sys.excepthook = excepthook
+    win.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

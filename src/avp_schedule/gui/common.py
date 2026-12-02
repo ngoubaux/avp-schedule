@@ -1,0 +1,189 @@
+"""Briques communes de l'interface : tâches de fond, messages, aide, couleurs."""
+
+from __future__ import annotations
+
+import logging
+import traceback
+from collections.abc import Callable
+from typing import Any
+
+from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, Signal
+from PySide6.QtGui import QColor, QGuiApplication
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from ..api.client import ApiError
+from ..config.settings import log_dir
+from ..excel.writer import WorkbookLockedError
+
+log = logging.getLogger("avp_schedule.gui")
+
+GREEN = QColor("#92D050")
+DAY_HEADER = QColor("#A9D08E")
+TO_CHECK = QColor("#FFC000")
+WARN_BG = QColor("#FFE699")
+NO_WALL = QColor("#E7E6E6")
+
+
+# --- Tâches de fond -------------------------------------------------------------
+
+
+class _Signals(QObject):
+    done = Signal(object)
+    failed = Signal(object)
+    progress = Signal(int, int, str)
+
+
+class Task(QRunnable):
+    """Exécute ``fn`` hors du fil de l'interface (l'écran ne se fige jamais)."""
+
+    _alive: set["Task"] = set()
+
+    def __init__(self, fn: Callable[..., Any], *args, with_progress: bool = False, **kwargs):
+        super().__init__()
+        self.fn, self.args, self.kwargs = fn, args, kwargs
+        self.with_progress = with_progress
+        self.signals = _Signals()
+        self.setAutoDelete(False)
+
+    def run(self) -> None:
+        try:
+            if self.with_progress:
+                self.kwargs["progress"] = lambda i, n, label: self.signals.progress.emit(i, n, label)
+            result = self.fn(*self.args, **self.kwargs)
+        except Exception as e:  # noqa: BLE001 — remonté proprement à l'interface
+            log.exception("Tâche en échec")
+            self.signals.failed.emit(e)
+        else:
+            self.signals.done.emit(result)
+        finally:
+            Task._alive.discard(self)
+
+
+def run_task(
+    fn: Callable[..., Any],
+    *args,
+    on_done: Callable[[Any], None] | None = None,
+    on_error: Callable[[Exception], None] | None = None,
+    on_progress: Callable[[int, int, str], None] | None = None,
+    **kwargs,
+) -> Task:
+    task = Task(fn, *args, with_progress=on_progress is not None, **kwargs)
+    if on_done:
+        task.signals.done.connect(on_done, Qt.QueuedConnection)
+    if on_error:
+        task.signals.failed.connect(on_error, Qt.QueuedConnection)
+    if on_progress:
+        task.signals.progress.connect(on_progress, Qt.QueuedConnection)
+    Task._alive.add(task)
+    QThreadPool.globalInstance().start(task)
+    return task
+
+
+# --- Messages pour une personne non technique -------------------------------------
+
+
+def human_message(err: Exception) -> str:
+    if isinstance(err, ApiError):
+        return err.message
+    if isinstance(err, WorkbookLockedError):
+        return "Le fichier est ouvert dans Excel. Fermez-le, puis cliquez sur « Réessayer »."
+    if isinstance(err, PermissionError):
+        return "Le fichier ne peut pas être modifié (il est peut-être ouvert ailleurs ou en lecture seule)."
+    if isinstance(err, FileNotFoundError):
+        return "Le fichier est introuvable. A-t-il été déplacé ou renommé ?"
+    if isinstance(err, ValueError) and str(err):
+        return str(err)
+    return "Une erreur inattendue s'est produite. Vous pouvez copier le rapport et l'envoyer au support."
+
+
+def support_report(err: Exception | None = None) -> str:
+    lines = []
+    if err is not None:
+        lines.append("".join(traceback.format_exception(err)))
+        detail = getattr(err, "detail", "")
+        if detail:
+            lines.append(f"Détail : {detail}")
+    logf = log_dir() / "avp-schedule.log"
+    if logf.exists():
+        tail = logf.read_text(encoding="utf-8", errors="replace").splitlines()[-80:]
+        lines.append("--- Journal ---")
+        lines.extend(tail)
+    return "\n".join(lines)
+
+
+def show_error(parent: QWidget, err: Exception, *, retry: Callable[[], None] | None = None) -> None:
+    box = QMessageBox(parent)
+    box.setIcon(QMessageBox.Warning)
+    box.setWindowTitle("Un problème est survenu")
+    box.setText(human_message(err))
+    retry_btn = box.addButton("Réessayer", QMessageBox.AcceptRole) if retry else None
+    copy_btn = box.addButton("Copier le rapport pour le support", QMessageBox.ActionRole)
+    box.addButton("Fermer", QMessageBox.RejectRole)
+    box.exec()
+    if box.clickedButton() is copy_btn:
+        QGuiApplication.clipboard().setText(support_report(err))
+        QMessageBox.information(parent, "Rapport copié",
+                                "Le rapport est copié. Collez-le dans un e-mail au support.")
+    elif retry_btn is not None and box.clickedButton() is retry_btn:
+        retry()
+
+
+# --- Mise en page ------------------------------------------------------------------
+
+
+def title_label(text: str) -> QLabel:
+    lbl = QLabel(text)
+    f = lbl.font()
+    f.setPointSizeF(f.pointSizeF() * 1.6)
+    f.setBold(True)
+    lbl.setFont(f)
+    return lbl
+
+
+def help_button(parent: QWidget, title: str, text: str) -> QToolButton:
+    btn = QToolButton(parent)
+    btn.setText("?")
+    btn.setToolTip("Aide")
+    btn.setFixedSize(28, 28)
+    btn.clicked.connect(lambda: QMessageBox.information(parent, title, text))
+    return btn
+
+
+def page_header(parent: QWidget, title: str, help_text: str) -> QHBoxLayout:
+    row = QHBoxLayout()
+    row.addWidget(title_label(title))
+    row.addStretch(1)
+    row.addWidget(help_button(parent, title, help_text))
+    return row
+
+
+def primary_button(text: str) -> QPushButton:
+    btn = QPushButton(text)
+    btn.setDefault(True)
+    btn.setMinimumHeight(36)
+    f = btn.font()
+    f.setBold(True)
+    btn.setFont(f)
+    return btn
+
+
+class Page(QWidget):
+    """Écran de l'assistant, avec en-tête et aide."""
+
+    def __init__(self, title: str, help_text: str):
+        super().__init__()
+        self.layout_ = QVBoxLayout(self)
+        self.layout_.setContentsMargins(24, 18, 24, 18)
+        self.layout_.setSpacing(12)
+        self.layout_.addLayout(page_header(self, title, help_text))
+
+    def on_enter(self) -> None:  # appelé à l'affichage
+        pass
