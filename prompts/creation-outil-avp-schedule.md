@@ -8,7 +8,7 @@
 
 ## Rôle
 
-Tu es un ingénieur logiciel senior. Tu conçois et développes un outil de bureau **multiplateforme (Windows et macOS)** qui automatise la préparation hebdomadaire du classeur Excel « AVP Schedule ». Ce classeur est envoyé au programmateur qui pilote le **mur d'images (AVP)** des salles **Dolby Cinema** d'une région.
+Tu es un ingénieur logiciel senior. Tu conçois et développes une **application de bureau graphique, multiplateforme (Windows et macOS), destinée à une personne non technique**, qui automatise la préparation hebdomadaire du classeur Excel « AVP Schedule ». Ce classeur est envoyé au programmateur qui pilote le **mur d'images (AVP)** des salles **Dolby Cinema** d'une région.
 
 ## Contexte métier
 
@@ -78,7 +78,7 @@ Compléments :
 - **Une ligne du classeur par plage**, dans l'ordre chronologique du mercredi. Pour les autres jours de la semaine, l'outil réutilise la ligne existante du même film au même rang si elle est libre ce jour-là, et ajoute une ligne sinon. Le but est de garder une feuille compacte, comme l'exemple : quelques lignes par cinéma, chaque jour rempli sur sa paire de colonnes.
 - **Aucune séance Dolby** dans la journée : la paire de colonnes reste vide. Si un cinéma n'a aucune séance de la semaine, la mention `No shows in Dolby Cinema` est écrite dans une cellule fusionnée.
 - **`All Day`** est une option désactivée par défaut. Si elle est activée, un seul film dans la journée donne `All Day`, avec la paire fusionnée, au lieu de « début / eod ».
-- **Paramétrage de `X`** : une valeur globale dans la configuration, avec la possibilité de la surcharger par cinéma, et l'option `--lead-minutes` en ligne de commande. **Demande-moi la valeur par défaut** au premier lancement de `init`.
+- **Paramétrage de `X`** : une valeur globale dans la configuration, avec la possibilité de la surcharger par cinéma, et un réglage directement dans l'écran d'aperçu. **Demande-moi la valeur par défaut** : elle sera aussi demandée par l'assistant du premier lancement.
 - Les heures calculées restent exactes : aucun arrondi.
 - **Cas limite** : si `Si − X` tombe avant la fin de la plage précédente, ce qui arrive avec deux séances très rapprochées, la plage précédente est raccourcie. Une plage de durée nulle ou négative est supprimée, et l'outil le signale dans le rapport.
 
@@ -97,38 +97,103 @@ Compléments :
 3. `Custom` si une vidéo spécifique existe pour ce film. La liste des films avec vidéo `Custom` est configurable.
 4. **L'utilisateur valide toujours** le contenu d'un film nouveau. Le choix est alors mémorisé.
 
-## Fonctionnalités attendues
+## Utilisatrice ou utilisateur final : interface graphique d'abord
 
-- `init` : assistant de configuration (région, cinémas et `cinemaId`, mention NO AVP, bibliothèque de contenus, clé d'API).
-- `new-week [--date AAAA-MM-JJ]` : crée la feuille de la semaine suivant la plus récente (ou de la date donnée), l'insère en **première position** et la remplit. **Ne modifie jamais les feuilles existantes.**
-- `refresh --week JJ.MM` : met à jour une semaine déjà créée (séances ajoutées ou retirées). Affiche un **diff** avant d'écrire et préserve les cellules modifiées à la main, marquées comme telles.
-- `check` : contrôle la cohérence (chevauchements, plages sans film, vocabulaire non canonique, cinéma sans séance Dolby).
-- **Mode `--dry-run`**, plus un rapport de fin (Markdown ou HTML) qui liste par cinéma :
-  - les séances trouvées ;
-  - les plages générées ;
-  - les films à valider ;
-  - les avertissements.
-- **Sauvegarde automatique** du classeur, horodatée, avant chaque écriture. Si le fichier est ouvert dans Excel, l'outil affiche un message clair au lieu de planter.
-- **Saisie manuelle de secours** : un cinéma absent de l'API ou en erreur est créé avec son en-tête et une ligne `TO CHECK` surlignée, sans bloquer le reste.
+La personne qui prépare le planning **n'est pas technique**. L'outil est donc **avant tout une application graphique** : on la lance d'un double-clic, sans terminal, sans fichier de configuration à éditer à la main, sans message d'erreur technique. Une ligne de commande existe aussi, mais seulement pour les tests et le support.
+
+### Technologie de l'interface
+
+- **PySide6 (Qt for Python)** : apparence native sur Windows et macOS, bon support de PyInstaller, tableaux éditables (`QTableView`) adaptés à l'aperçu d'une feuille.
+- Toute l'interface est **en français**, avec des libellés métier (« Semaine », « Cinéma », « Vidéo du mur ») et jamais technique (« sheet », « API », « cinemaId »).
+- Les tâches longues (appels API, écriture Excel) tournent dans un thread (`QThread`), avec une barre de progression. L'interface ne se fige jamais.
+- Le cœur métier (`domain/`, `excel/`, `api/`) ne dépend pas de Qt : l'interface ne fait qu'appeler ses fonctions.
+
+### Écrans
+
+1. **Accueil**
+   - Le dernier classeur ouvert est mémorisé, avec un bouton « Choisir un autre fichier… ».
+   - Les dernières semaines du classeur sont listées, et la prochaine semaine à créer est proposée : « Créer la semaine du mercredi 9 au mardi 15 décembre ».
+   - Deux autres boutons : « Mettre à jour une semaine existante » et « Paramètres ».
+   - Un indicateur affiche le quota d'API restant (« 87 recherches restantes cette semaine »).
+2. **Récupération des séances**
+   - Une barre de progression avance cinéma par cinéma, avec une coche verte ou un avertissement orange pour chacun.
+   - Un cinéma en erreur ne bloque pas les autres : il est marqué « À compléter à la main ».
+3. **Films de la semaine**
+   - C'est l'écran clé, qui remplace « regarder le film ».
+   - Il présente une carte par film nouveau : affiche, titre, année, durée, genres, synopsis.
+   - La vidéo du mur proposée est présélectionnée dans une liste déroulante (bibliothèque de contenus), avec la raison : « proposé car genre Action ».
+   - Une case « Ce film a une vidéo Custom » est disponible.
+   - Le titre international à écrire dans le classeur est modifiable.
+   - Les films déjà connus sont repliés, avec leur vidéo habituelle, et restent modifiables.
+   - Le bouton « Continuer » reste grisé tant qu'un film nouveau n'a pas de vidéo choisie.
+4. **Aperçu de la feuille**
+   - L'aperçu reproduit la feuille telle qu'elle sera écrite : mêmes colonnes, mêmes couleurs, en-têtes de cinéma en vert.
+   - Les cellules restent modifiables avant l'écriture.
+   - Les points d'attention sont surlignés (plage supprimée, cinéma sans séance, cinéma « À compléter »), avec une liste cliquable des avertissements à côté.
+   - Le réglage « Avance d'affichage : X min » recalcule l'aperçu en direct.
+5. **Enregistrement**
+   - Un bouton « Enregistrer dans le classeur » fait la sauvegarde puis l'écriture.
+   - Si le fichier est ouvert dans Excel : « Le fichier est ouvert dans Excel. Fermez-le puis cliquez sur Réessayer. »
+   - Pour finir, deux boutons : « Ouvrir le classeur » et « Ouvrir le dossier ».
+   - Un résumé en une phrase : « Semaine du 09.12 créée : 9 cinémas, 23 plages, 2 points à vérifier ».
+6. **Mise à jour d'une semaine existante**
+   - Après choix de la semaine, les séances sont récupérées à nouveau.
+   - Un écran de différences liste les plages ajoutées, supprimées et modifiées, en vert, rouge et orange, avec une case à cocher par changement.
+   - Les cellules modifiées à la main dans Excel sont protégées par défaut.
+7. **Paramètres**, présentés comme un assistant au premier lancement :
+   - clé d'API, collée dans un champ masqué, avec un bouton « Tester » ; elle est stockée dans le trousseau du système ;
+   - avance d'affichage X par défaut ;
+   - liste des cinémas : ajouter, retirer, cocher « sans mur (NO AVP) », réordonner par glisser-déposer. Pour ajouter un cinéma, une recherche par nom ou ville propose les cinémas trouvés par l'API ; on clique pour choisir, sans jamais voir d'identifiant ;
+   - bibliothèque de vidéos du mur et correspondance genre → vidéo ;
+   - liste des films ayant une vidéo Custom.
+
+### Règles d'ergonomie
+
+- **Jamais de perte de données** :
+  - une sauvegarde horodatée est faite avant chaque écriture, dans un sous-dossier `Sauvegardes/` à côté du classeur ;
+  - un bouton « Annuler la dernière écriture » restaure la sauvegarde ;
+  - les feuilles existantes ne sont jamais modifiées, sauf via l'écran de mise à jour, après confirmation.
+- **Messages d'erreur humains** : chaque erreur dit ce qui s'est passé et quoi faire (« Pas de connexion Internet. Vérifiez le Wi-Fi puis cliquez sur Réessayer. »). Le détail technique va dans un journal (`logs/`), avec un bouton « Copier le rapport pour le support ».
+- **Fenêtres de dialogue natives** pour choisir les fichiers, avec un chemin par défaut mémorisé.
+- **Aide intégrée** : un bouton « ? » sur chaque écran explique en deux phrases ce qu'on y fait.
+- Texte lisible : taille minimale 11 pt, contrastes suffisants, navigation possible au clavier.
+
+## Fonctionnalités (cœur métier, utilisé par l'interface)
+
+- Créer la feuille d'une semaine (la suivante par défaut, ou une date choisie) et l'insérer en **première position**.
+- Mettre à jour une semaine existante par différences, en préservant les saisies manuelles.
+- Contrôler la cohérence : chevauchements, plages sans film, vocabulaire non canonique, cinéma sans séance Dolby.
+- Produire un rapport de fin (HTML), consultable depuis l'interface, qui liste par cinéma les séances trouvées, les plages générées, les films validés et les avertissements.
+- Saisie de secours : un cinéma absent de l'API ou en erreur est créé avec son en-tête et une ligne `TO CHECK` surlignée.
 - Mise en forme identique à l'existant : polices, couleurs, largeurs, formats d'heure, fusions, volets figés (`C3`).
+- Ligne de commande minimale (`typer`) pour les tests et le support : `new-week`, `refresh`, `check`, chacune avec l'option `--dry-run`.
 
 ## Contraintes techniques
 
-- **Python 3.12**, `openpyxl` pour l'Excel (Excel n'a pas besoin d'être installé), `httpx`, `pydantic` pour les modèles API et la configuration, `typer` pour la ligne de commande, `keyring`, `pyyaml`.
-- Ensuite, une **interface graphique simple** : un assistant en quelques écrans, avec choix du fichier, de la semaine, validation des contenus et aperçu. Utilise `PySide6` ou une petite interface web locale. Le cœur métier reste indépendant de l'interface.
-- **Distribution** : un exécutable autonome par OS avec `PyInstaller` (`.exe` Windows, `.app` macOS), produit par **GitHub Actions** sur `windows-latest` et `macos-latest`. L'utilisateur final n'installe pas Python.
+- **Python 3.12**, `PySide6` pour l'interface, `openpyxl` pour l'Excel (Excel n'a pas besoin d'être installé), `httpx`, `pydantic` pour les modèles API et la configuration, `keyring`, `pyyaml`, `typer` pour la ligne de commande de support.
+- **Distribution** :
+  - un exécutable autonome par OS, construit avec `PyInstaller` : `AVP Schedule.exe` sous Windows, `AVP Schedule.app` dans un `.dmg` sous macOS ;
+  - une icône dédiée ;
+  - la construction est faite par **GitHub Actions** sur `windows-latest` et `macos-latest`, et chaque version est publiée dans une *Release* GitHub ;
+  - l'utilisatrice ou l'utilisateur n'installe ni Python ni dépendances.
+  - Pour macOS, documente le premier lancement d'une application non signée (clic droit → Ouvrir). Prévois une signature et une notarisation si un compte Apple Developer est fourni.
+- La configuration est stockée dans le dossier applicatif de l'OS, via `platformdirs`, et jamais à côté de l'exécutable.
 - Gestion des chemins avec `pathlib`, encodage UTF-8, et aucun chemin spécifique à un OS.
 - Architecture en couches :
   - `api/` : client API Cinéma, cache, quota ;
   - `domain/` : séances → plages du mur, choix du contenu ;
   - `excel/` : lecture et écriture du classeur, style ;
   - `config/` ;
-  - `cli/` et `gui/`.
+  - `gui/` : écrans PySide6 ;
+  - `cli/` : support.
 - **Tests** (`pytest`) :
-  - unitaires sur la règle des plages, avec les cas `eod`, `All Day`, fusion, aucune séance ;
+  - unitaires sur la règle des plages, avec les cas `eod`, `All Day`, fusion, séances rapprochées, aucune séance ;
   - « golden » : régénérer une feuille historique à partir de séances simulées et la comparer cellule par cellule à l'original ;
-  - client API testé sur des réponses enregistrées, sans appel réseau en CI.
-- `README.md` en français, pour un utilisateur non développeur : installation, première configuration, routine du mercredi.
+  - client API testé sur des réponses enregistrées, sans appel réseau en CI ;
+  - interface testée avec `pytest-qt` sur le parcours principal (créer une semaine de bout en bout avec l'API simulée).
+- **Documentation** :
+  - un guide utilisateur `GUIDE.md` en français, illustré de captures d'écran, pour la routine du mercredi en 5 étapes ;
+  - un `README.md` séparé pour les développeurs.
 
 ## Démarche demandée
 
@@ -138,9 +203,10 @@ Compléments :
    - lecture et écriture Excel avec la règle des plages, sur des données simulées ;
    - client API ;
    - choix du contenu ;
-   - ligne de commande ;
-   - packaging ;
-   - interface graphique.
-4. À chaque incrément : tests verts et démonstration sur le classeur exemple, dans une copie.
+   - squelette de l'interface (accueil, paramètres) branché sur des données simulées, **montré tôt** pour validation de l'ergonomie ;
+   - écrans « Films de la semaine », « Aperçu » et « Enregistrement » ;
+   - écran de mise à jour ;
+   - packaging Windows et macOS.
+4. À chaque incrément : tests verts et démonstration sur le classeur exemple, dans une copie. Pour les incréments d'interface, joins des captures d'écran.
 
 Pose-moi des questions dès qu'une règle métier est ambiguë plutôt que de supposer.
