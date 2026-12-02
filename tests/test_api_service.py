@@ -94,7 +94,8 @@ def test_build_week_plan_end_to_end(config, region, minimal_workbook):
     assert progress[-1] == (4, 4)
     massy, rennes, wilson, palace = plan.cinemas
     assert rennes.error == "Pas de connexion Internet."
-    assert "non relié" in wilson.error
+    assert wilson.manual and wilson.status == "manual"
+    assert "non relié" in wilson.warnings[0]
     assert palace.status == "no_wall"
     assert [r.film_key for r in massy.rows] == ["tmdb:111", "tmdb:222", "tmdb:111"]
     assert massy.rows[0].slots[0].start == time(13, 45)

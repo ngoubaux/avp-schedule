@@ -73,7 +73,12 @@ _ARTICLES = {"le", "la", "les", "l", "un", "une", "des", "the", "a", "an"}
 
 
 def title_key(title: str) -> str:
-    """Clé de comparaison de titres (sans article initial)."""
+    """Clé de comparaison de titres.
+
+    Sans article initial ni classification entre parenthèses : « The Spider-Man:
+    Brand New Day » et « Spider man: brand new day (PG12) » sont le même film.
+    """
+    title = re.sub(r"\((?:PG|R|G|U|NC|M|MA|TV|FSK|ab|\d)[^)]{0,8}\)\s*$", "", title.strip(), flags=re.I)
     words = normalize_text(title).split()
     if words and words[0] in _ARTICLES:
         words = words[1:]

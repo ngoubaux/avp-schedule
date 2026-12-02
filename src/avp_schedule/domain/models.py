@@ -5,10 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
 
-# Nombre de jours d'une semaine de cinéma (mercredi → mardi).
+# Nombre de jours d'une semaine de cinéma.
 WEEK_DAYS = 7
-DAY_NAMES_EN = ["Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday"]
-DAY_NAMES_FR = ["Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche", "Lundi", "Mardi"]
+# Noms des jours indexés par date.weekday() (0 = lundi).
+WEEKDAY_NAMES_EN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+WEEKDAY_NAMES_FR = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+DAY_NAMES_EN = WEEKDAY_NAMES_EN[2:] + WEEKDAY_NAMES_EN[:2]  # semaine française (mercredi → mardi)
 
 # Vocabulaire canonique écrit dans le classeur.
 EOD = "eod"
@@ -70,6 +72,15 @@ class FilmInfo:
 
 
 @dataclass
+class ManualRow:
+    """Ligne d'un cinéma en saisie manuelle, reprise d'une feuille existante."""
+
+    title: str
+    content: str | None
+    times: dict[int, tuple] = field(default_factory=dict)  # vide = horaires à saisir
+
+
+@dataclass
 class CinemaPlan:
     """Le planning calculé d'un cinéma pour une semaine."""
 
@@ -79,11 +90,17 @@ class CinemaPlan:
     showtimes: list[Showtime] = field(default_factory=list)
     error: str | None = None  # message lisible si la récupération a échoué
     warnings: list[str] = field(default_factory=list)
+    section: str = ""
+    manual: bool = False  # horaires saisis à la main par l'équipe
+    manual_rows: list[ManualRow] = field(default_factory=list)
+    url: str | None = None  # site du cinéma, pour vérifier
 
     @property
     def status(self) -> str:
         if not self.has_wall:
             return "no_wall"
+        if self.manual:
+            return "manual"
         if self.error:
             return "error"
         if not self.rows:
@@ -96,10 +113,25 @@ class WeekPlan:
     """Tout ce qu'il faut pour écrire la feuille d'une semaine."""
 
     region: str
-    week_start: date  # un mercredi
+    week_start: date  # premier jour de la semaine de cinéma
     cinemas: list[CinemaPlan] = field(default_factory=list)
     films: dict[str, FilmInfo] = field(default_factory=dict)
     lead_minutes: int = 15
+    sections: list[str] = field(default_factory=list)  # ordre des sections
+    sheet_separator: str = " - "
+    update_existing: bool = False  # la feuille de la semaine existe déjà : mise à jour
+    source_mtime: float | None = None  # date du fichier lu (détecte une modification concurrente)
+
+    def by_section(self) -> list[tuple[str, list[CinemaPlan]]]:
+        names = list(self.sections) or [self.region]
+        for c in self.cinemas:
+            if c.section and c.section not in names:
+                names.append(c.section)
+        out = []
+        for n in names:
+            cins = [c for c in self.cinemas if (c.section or names[0]) == n]
+            out.append((n, cins))
+        return out
 
     @property
     def warnings(self) -> list[str]:

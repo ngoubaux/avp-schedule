@@ -15,6 +15,10 @@ Tu es un ingénieur logiciel senior. Tu conçois et développes une **applicatio
 - Le mur d'images, dans le hall d'un cinéma, diffuse une vidéo **avant et après** chaque séance Dolby Cinema. Le thème de cette vidéo doit correspondre au film.
 - Un classeur couvre **une région** (ici la France). Il contient **une feuille par semaine de cinéma**, du **mercredi au mardi**.
 - **Plusieurs régions ou pays** doivent pouvoir être gérés, chacun avec **son classeur** et **sa liste de cinémas**. Cette liste est définie une fois par région et reprise chaque semaine, dans le même ordre. Les pays possibles sont ceux de l'API Cinéma : FR, DE, GB, US, AU.
+- Un classeur peut contenir **plusieurs sections** (titres de blocs : « EMEA », « USA »…) et une **semaine du jeudi au mercredi** : le jour de début de semaine et les sections sont propres à chaque classeur.
+- Chaque cinéma a un **mode** : **automatique** (horaires calculés via l'API, pays couverts) ou **saisie manuelle** (pays non couverts : Pays-Bas, Autriche, Moyen-Orient… ; l'outil prépare les films et vidéos de la semaine précédente sans horaires).
+- Le classeur est **partagé et rempli par d'autres personnes** : l'outil ne modifie que les cinémas automatiques, conserve tel quel ce que l'équipe a saisi, sait mettre à jour une semaine existante et refuse d'écrire si le fichier a changé pendant la préparation.
+- Le **site de chaque cinéma** est repris (liens du classeur, ou API) et écrit en lien sur son nom, pour vérifier les horaires directement sur le site.
 - Chaque semaine, il faut :
   1. créer la nouvelle feuille ;
   2. y mettre chaque cinéma ;

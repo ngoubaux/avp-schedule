@@ -105,7 +105,7 @@ def test_region_switch_on_home(qtbot, window):
     assert w.state.region.name == "Deutschland"
     # La région allemande n'a pas encore de classeur : on ne peut pas créer la semaine.
     assert not w.home.create_btn.isEnabled()
-    assert "1 cinéma," in w.home.region_info.text()
+    assert "1 cinéma : 1 calculé" in w.home.region_info.text()
     w.home.region_combo.setCurrentIndex(0)
     assert w.state.region.name == "France" and w.home.create_btn.isEnabled()
 
@@ -125,3 +125,53 @@ def test_settings_regions_and_cinemas_per_region(qtbot, window):
     assert dlg.cin_region.currentText() == "Allemagne"
     dlg.accept()
     assert window.state.config.get_region("Allemagne").country == "DE"
+
+
+@pytest.fixture
+def mixed_window(qtbot, minimal_workbook, monkeypatch):
+    """Une section, un cinéma automatique et un cinéma en saisie manuelle avec site."""
+    cfg = AppConfig(first_run_done=True, lead_minutes=15, regions=[
+        RegionConfig(name="France", workbook=str(minimal_workbook),
+                     cinemas=[CinemaConfig(name="Cinéma Test", api_id="c1",
+                                           url="https://exemple.fr/test"),
+                              CinemaConfig(name="Kino Manuel", mode="manual",
+                                           url="https://exemple.nl/kino")]),
+    ])
+    monkeypatch.setattr(AppState, "client", lambda self: FakeClient())
+    monkeypatch.setattr(pages, "_download_posters", lambda films: {})
+    win = MainWindow(AppState(cfg, FilmCatalog()))
+    qtbot.addWidget(win)
+    win.show()
+    return win
+
+
+def _run_week(qtbot, w):
+    w.home.create_btn.click()
+    qtbot.waitUntil(lambda: w.fetch.next.isEnabled(), timeout=10000)
+    w.fetch.next.click()
+    w.films.next.click()
+    w.preview.save_btn.click()
+    qtbot.waitUntil(lambda: w.stack.currentWidget() is w.done, timeout=20000)
+
+
+def test_manual_cinema_and_update_existing_week(qtbot, mixed_window, minimal_workbook, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    w = mixed_window
+    _run_week(qtbot, w)
+    texts = [w.fetch.list.item(i).text() for i in range(w.fetch.list.count())]
+    assert any("Kino Manuel" in t and "saisie manuelle" in t for t in texts)
+    assert any("🔗" in t for t in texts)
+    ws = reader.load(minimal_workbook).worksheets[0]
+    assert ws["A4"].hyperlink.target == "https://exemple.fr/test"
+    assert "créée" in w.done.msg.text()
+
+    # Même semaine : l'accueil propose de la mettre à jour.
+    w.go(w.home)
+    w.home._set_week(date(2026, 12, 2))
+    assert w.home.create_btn.text().startswith("Mettre à jour")
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
+    _run_week(qtbot, w)
+    assert w.state.plan.update_existing
+    assert "mise à jour" in w.done.msg.text()
+    assert reader.load(minimal_workbook).sheetnames.count("02.12 - 08.12") == 1

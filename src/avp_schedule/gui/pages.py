@@ -132,12 +132,12 @@ class HomePage(Page):
         self.region_combo.setCurrentIndex(max(0, cfg.regions.index(self.state.region)))
         self.region_combo.blockSignals(False)
         reg = self.state.region
-        n_wall = sum(c.has_wall for c in reg.cinemas)
-        n_linked = sum(bool(c.api_id) for c in reg.cinemas if c.has_wall)
+        walls = [c for c in reg.cinemas if c.has_wall]
+        n_auto = sum(c.is_auto for c in walls)
         n = len(reg.cinemas)
-        text = f"{n} cinéma{'s' if n > 1 else ''}, dont {n_wall} avec mur d'images"
-        if n_linked < n_wall:
-            text += f" — {n_wall - n_linked} à relier dans les Paramètres"
+        text = f"{n} cinéma{'s' if n > 1 else ''} : {n_auto} calculé{'s' if n_auto > 1 else ''} automatiquement"
+        if len(walls) - n_auto:
+            text += f", {len(walls) - n_auto} en saisie manuelle"
         self.region_info.setText(text)
 
     def _region_changed(self, idx: int) -> None:
@@ -154,18 +154,23 @@ class HomePage(Page):
             self.file_label.setText("Aucun classeur choisi. Cliquez sur « Choisir un autre fichier… ».")
             self.weeks_label.setText("—")
             self.create_btn.setEnabled(False)
-            self._set_week(week_start_for(date.today()))
+            self._existing = set()
+            self._set_week(week_start_for(date.today(), self.state.region.week_start_day))
             return
         self.file_label.setText(f"{wb.name}\n<small>{wb.parent}</small>".replace("\n", "<br>"))
         self.file_label.setTextFormat(Qt.RichText)
         try:
-            sheets = reader.week_sheets(reader.load(wb))
+            sheets = reader.week_sheets(reader.load_cached(wb))
         except Exception as e:  # noqa: BLE001
             show_error(self, e)
             sheets = []
         self.weeks_label.setText("<br>".join(ws.title.strip() for _, ws in sheets[:4]) or "aucune")
-        nxt = sheets[0][0] + timedelta(days=7) if sheets else week_start_for(date.today())
+        self._existing = {s for s, _ in sheets}
+        start_day = sheets[0][0].weekday() if sheets else self.state.region.week_start_day
+        nxt = (sheets[0][0] + timedelta(days=7) if sheets
+               else week_start_for(date.today(), start_day))
         self._set_week(nxt)
+        self._date_changed(self.date_edit.date())
         self.create_btn.setEnabled(True)
         q = self.state.quota
         if q.remaining is not None:
@@ -175,12 +180,15 @@ class HomePage(Page):
         self.date_edit.setDate(QDate(d.year, d.month, d.day))
 
     def _date_changed(self, qd: QDate) -> None:
-        d = week_start_for(date(qd.year(), qd.month(), qd.day()))
+        d = week_start_for(date(qd.year(), qd.month(), qd.day()), self.state.region.week_start_day)
         if (qd.year(), qd.month(), qd.day()) != (d.year, d.month, d.day):
-            self._set_week(d)  # toujours un mercredi
+            self._set_week(d)  # toujours le premier jour de la semaine de cinéma
             return
         self.week_label.setText(french_label(d))
-        self.create_btn.setText(f"Créer la semaine {french_label(d)}")
+        if d in getattr(self, "_existing", set()):
+            self.create_btn.setText(f"Mettre à jour la semaine {french_label(d)}")
+        else:
+            self.create_btn.setText(f"Créer la semaine {french_label(d)}")
 
     def selected_week(self) -> date:
         qd = self.date_edit.date()
@@ -210,21 +218,26 @@ class HomePage(Page):
     def _create(self) -> None:
         wk = self.selected_week()
         try:
-            sheets = reader.week_sheets(reader.load(self.state.workbook))
+            sheets = reader.week_sheets(reader.load_cached(self.state.workbook))
         except Exception as e:  # noqa: BLE001
             show_error(self, e)
             return
         if any(s == wk for s, _ in sheets):
-            QMessageBox.information(self, "Semaine déjà présente",
-                                    "Cette semaine existe déjà dans le classeur. "
-                                    "Choisissez une autre date.")
-            return
-        if not any(c.api_id for c in self.state.region.cinemas if c.has_wall):
-            QMessageBox.information(self, "Paramètres à compléter",
-                                    "Aucun cinéma n'est encore relié au service des séances. "
-                                    "Ouvrez les Paramètres, onglet « Cinémas ».")
-            self.open_settings.emit()
-            return
+            if QMessageBox.question(
+                self, "Mettre à jour la semaine",
+                "Cette semaine existe déjà dans le classeur.\n\n"
+                "Seuls les cinémas calculés automatiquement seront mis à jour. Ce que l'équipe a "
+                "saisi pour les cinémas en saisie manuelle est conservé tel quel.\n\nContinuer ?",
+            ) != QMessageBox.Yes:
+                return
+        elif not any(c.is_auto for c in self.state.region.cinemas):
+            if QMessageBox.question(
+                self, "Aucun cinéma automatique",
+                "Aucun cinéma de cette région n'est relié au service des séances : la feuille "
+                "sera préparée pour une saisie à la main (films et vidéos de la semaine "
+                "précédente, sans horaires).\n\nContinuer ?",
+            ) != QMessageBox.Yes:
+                return
         self.start_week.emit(wk)
 
 
@@ -249,6 +262,8 @@ class FetchPage(Page):
         self.bar = QProgressBar()
         self.layout_.addWidget(self.bar)
         self.list = QListWidget()
+        self.list.setToolTip("Double-cliquez sur un cinéma pour ouvrir son site")
+        self.list.itemDoubleClicked.connect(_open_item_url)
         self.layout_.addWidget(self.list, 1)
         row = QHBoxLayout()
         self.back = QPushButton("Retour à l'accueil")
@@ -262,7 +277,7 @@ class FetchPage(Page):
 
     def start(self, week: date) -> None:
         q = self.state.quota
-        linked = sum(1 for c in self.state.region.cinemas if c.has_wall and c.api_id)
+        linked = sum(1 for c in self.state.region.cinemas if c.is_auto)
         need = linked * REQUESTS_PER_CINEMA_FREE
         if q.remaining is not None and q.limit is not None and q.limit <= 150 and q.remaining < need:
             if QMessageBox.question(
@@ -311,6 +326,9 @@ class FetchPage(Page):
         for c in plan.cinemas:
             if not c.has_wall:
                 text, color = f"—  {c.name} : sans mur d'images", Qt.gray
+            elif c.manual:
+                kept = " (saisies de l'équipe conservées)" if plan.update_existing else ""
+                text, color = f"✎  {c.name} : saisie manuelle{kept}", Qt.darkBlue
             elif c.error:
                 text, color = f"⚠  {c.name} : à compléter à la main ({c.error})", Qt.darkYellow
             elif not c.rows:
@@ -318,8 +336,11 @@ class FetchPage(Page):
             else:
                 n = len(c.showtimes)
                 text, color = f"✔  {c.name} : {n} séance{'s' if n > 1 else ''} Dolby", Qt.darkGreen
+            if c.url:
+                text += "   🔗"
             item = QListWidgetItem(text)
             item.setForeground(color)
+            item.setData(Qt.UserRole, c.url)
             self.list.addItem(item)
         self.next.setEnabled(True)
         self.back.setEnabled(True)
@@ -327,6 +348,12 @@ class FetchPage(Page):
     def _failed(self, err: Exception) -> None:
         self.back.setEnabled(True)
         show_error(self, err, retry=lambda: self.start(self.state.week_start))
+
+
+def _open_item_url(item: QListWidgetItem) -> None:
+    url = item.data(Qt.UserRole)
+    if url:
+        QDesktopServices.openUrl(QUrl(url))
 
 
 def _download_posters(films, timeout: float = 6.0) -> dict[str, bytes]:
@@ -549,7 +576,8 @@ class DonePage(Page):
         self.layout_.addWidget(h, 0, Qt.AlignRight)
 
     def show_result(self, sheet: str, summary: str) -> None:
-        self.msg.setText(f"✔  Semaine <b>{sheet}</b> créée : {summary}.")
+        verb = "mise à jour" if self.state.plan and self.state.plan.update_existing else "créée"
+        self.msg.setText(f"✔  Semaine <b>{sheet}</b> {verb} : {summary}.")
         self.undo.setEnabled(self.state.last_backup is not None)
 
     def _undo(self) -> None:

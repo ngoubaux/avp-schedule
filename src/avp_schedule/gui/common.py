@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 
 from ..api.client import ApiError
 from ..config.settings import log_dir
-from ..excel.writer import WorkbookLockedError
+from ..excel.writer import WorkbookChangedError, WorkbookLockedError
 
 log = logging.getLogger("avp_schedule.gui")
 
@@ -93,6 +93,10 @@ def run_task(
 def human_message(err: Exception) -> str:
     if isinstance(err, ApiError):
         return err.message
+    if isinstance(err, WorkbookChangedError):
+        return ("Quelqu'un a modifié le classeur pendant la préparation. Rien n'a été écrit, "
+                "pour ne pas effacer son travail. Cliquez sur « Réessayer » : les séances "
+                "sont déjà en mémoire, la préparation sera rapide.")
     if isinstance(err, WorkbookLockedError):
         return "Le fichier est ouvert dans Excel. Fermez-le, puis cliquez sur « Réessayer »."
     if isinstance(err, PermissionError):

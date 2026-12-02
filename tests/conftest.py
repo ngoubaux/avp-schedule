@@ -51,7 +51,7 @@ def minimal_workbook(tmp_path):
 @pytest.fixture
 def config():
     return AppConfig(
-        regions=[RegionConfig(name="France", country="FR", cinemas=[
+        regions=[RegionConfig(name="France", country="FR", workbook=None, cinemas=[
             CinemaConfig(name="Pathe Massy (Paris Suburb)", api_id="c1"),
             CinemaConfig(name="Pathé Rennes", api_id="c2"),
             CinemaConfig(name="Pathé Wilson", api_id=None),

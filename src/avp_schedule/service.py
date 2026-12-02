@@ -12,11 +12,11 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from .api.client import ApiCinemaClient, ApiError, ApiShowtime, film_key
-from .config.settings import AppConfig, CinemaConfig, FilmCatalog, FilmEntry, RegionConfig
+from .config.settings import MANUAL, AppConfig, CinemaConfig, FilmCatalog, FilmEntry, RegionConfig
 from .domain.content import suggest_content, title_key
-from .domain.models import CinemaPlan, FilmInfo, Showtime, WeekPlan
+from .domain.models import CinemaPlan, FilmInfo, ManualRow, Showtime, WeekPlan
 from .domain.segments import plan_cinema_rows
-from .domain.week import week_start_for
+from .domain.week import detect_separator, week_start_for
 from .excel import reader, writer
 
 log = logging.getLogger(__name__)
@@ -25,19 +25,19 @@ Fetcher = Callable[[CinemaConfig, date], list[ApiShowtime]]
 Progress = Callable[[int, int, str], None]
 
 
-def next_week_start(wb_path: Path | None, today: date | None = None) -> date:
+def next_week_start(wb_path: Path | None, today: date | None = None, start_day: int = 2) -> date:
     """La semaine à créer : celle qui suit la plus récente du classeur."""
     today = today or date.today()
     if wb_path and wb_path.exists():
-        sheets = reader.week_sheets(reader.load(wb_path))
+        sheets = reader.week_sheets(reader.load_cached(wb_path))
         if sheets:
             return sheets[0][0] + timedelta(days=7)
-    return week_start_for(today)
+    return week_start_for(today, start_day)
 
 
 def import_history(wb_path: Path, config: AppConfig, catalog: FilmCatalog) -> int:
     """Apprend du classeur la vidéo utilisée pour chaque film déjà programmé."""
-    hist = reader.learn_history(reader.load(wb_path), config.contents)
+    hist = reader.learn_history(reader.load_cached(wb_path), config.contents)
     for title, content in hist.items():
         k = title_key(title)
         catalog.history[k] = content
@@ -46,27 +46,40 @@ def import_history(wb_path: Path, config: AppConfig, catalog: FilmCatalog) -> in
 
 
 def import_cinemas(wb_path: Path, region: RegionConfig, contents: list[str] | None = None) -> int:
-    """Pré-remplit la liste des cinémas de la région à partir de la dernière feuille.
+    """Reprend de la dernière feuille : sections, cinémas, sites et format de semaine.
 
-    Les cinémas déjà connus sont conservés (avec leur liaison au service) ;
-    seuls les nouveaux sont ajoutés, dans l'ordre de la feuille.
+    Les cinémas déjà connus sont conservés (liaison au service, mode) et leur
+    site est complété s'il manquait ; les nouveaux sont ajoutés dans leur
+    section, dans l'ordre de la feuille, en saisie manuelle tant qu'ils ne
+    sont pas reliés au service des séances.
     """
-    sheets = reader.week_sheets(reader.load(wb_path))
+    sheets = reader.week_sheets(reader.load_cached(wb_path))
     if not sheets:
         return 0
-    parsed = reader.parse_sheet(sheets[0][1], contents)
-    known = {c.name for c in region.cinemas}
+    start, ws = sheets[0]
+    region.week_start_day = start.weekday()
+    region.sheet_separator = detect_separator(ws.title)
+    parsed = reader.parse_sheet(ws, contents)
+    # La section par défaut (créée avec la région) prend le titre réel de la feuille.
+    if len(region.sections) == 1 and not region.sections[0].cinemas and parsed.sections:
+        region.sections[0].name = parsed.sections[0][0]
+    known = {reader._name_key(c.name): c for c in region.cinemas}
     added = 0
     for c in parsed.cinemas:
-        if c.name not in known:
-            region.cinemas.append(CinemaConfig(name=c.name, has_wall=c.has_wall))
-            added += 1
+        existing = known.get(reader._name_key(c.name))
+        if existing is not None:
+            existing.url = existing.url or c.url
+            continue
+        region.ensure_section(c.section or None).cinemas.append(
+            CinemaConfig(name=c.name, has_wall=c.has_wall, url=c.url, mode=MANUAL)
+        )
+        added += 1
     return added
 
 
 def sheet_region_name(wb_path: Path) -> str | None:
     """Nom de région écrit en A3 de la dernière feuille, s'il existe."""
-    sheets = reader.week_sheets(reader.load(wb_path))
+    sheets = reader.week_sheets(reader.load_cached(wb_path))
     return reader.parse_sheet(sheets[0][1]).region if sheets else None
 
 
@@ -107,6 +120,25 @@ def _film_info(movie: dict, key: str, config: AppConfig, catalog: FilmCatalog) -
     return info
 
 
+def _reference_sheets(wb_path: Path | None, week_start: date):
+    """(feuille de la semaine si elle existe, feuille précédente) déjà analysées."""
+    if not wb_path or not wb_path.exists():
+        return None, None
+    sheets = reader.week_sheets(reader.load_cached(wb_path))
+    current = next((ws for s, ws in sheets if s == week_start), None)
+    previous = next((ws for s, ws in sheets if s < week_start), None)
+    return (reader.parse_sheet(current) if current is not None else None,
+            reader.parse_sheet(previous) if previous is not None else None)
+
+
+def _manual_rows(block, keep_times: bool) -> list[ManualRow]:
+    out = []
+    for r in block.rows:
+        times = {d: v for d, v in r.slots.items()} if keep_times else {}
+        out.append(ManualRow(r.title, r.content, times))
+    return out
+
+
 def build_week_plan(
     config: AppConfig,
     region: RegionConfig,
@@ -115,18 +147,39 @@ def build_week_plan(
     fetch: Fetcher,
     progress: Progress | None = None,
 ) -> WeekPlan:
-    """Planning d'une semaine pour les cinémas de la région, dans leur ordre."""
-    plan = WeekPlan(region.name, week_start, lead_minutes=config.lead_for(region))
-    total = len(region.cinemas)
-    for i, cc in enumerate(region.cinemas):
+    """Planning d'une semaine pour les cinémas de la région, section par section.
+
+    * cinémas automatiques : séances Dolby du service → plages du mur ;
+    * cinémas en saisie manuelle (ou non reliés) : reprise de leur bloc, sans
+      horaires depuis la semaine précédente, ou tel quel si la feuille de la
+      semaine existe déjà et a commencé à être remplie par l'équipe.
+    """
+    wb_path = region.workbook_path
+    plan = WeekPlan(region.name, week_start, lead_minutes=config.lead_for(region),
+                    sections=[s.name for s in region.sections],
+                    sheet_separator=region.sheet_separator)
+    if wb_path and wb_path.exists():
+        plan.source_mtime = writer.file_stamp(wb_path)
+    current, previous = _reference_sheets(wb_path, week_start)
+    plan.update_existing = current is not None
+    reference = current or previous
+
+    cinemas = [(sec.name, cc) for sec in region.sections for cc in sec.cinemas]
+    total = len(cinemas)
+    for i, (section, cc) in enumerate(cinemas):
         if progress:
             progress(i, total, cc.name)
-        cp = CinemaPlan(cc.name, has_wall=cc.has_wall)
+        cp = CinemaPlan(cc.name, has_wall=cc.has_wall, section=section, url=cc.url)
         plan.cinemas.append(cp)
         if not cc.has_wall:
             continue
-        if not cc.api_id:
-            cp.error = "cinéma non relié au service des séances (voir Paramètres)"
+        if not cc.is_auto:
+            cp.manual = True
+            block = reference.cinema(cc.name) if reference else None
+            if block is not None:
+                cp.manual_rows = _manual_rows(block, keep_times=current is not None)
+            if cc.mode != MANUAL and not cc.api_id:
+                cp.warnings.append("non relié au service des séances : horaires à saisir à la main")
             continue
         try:
             shows = fetch(cc, week_start)
@@ -167,7 +220,7 @@ def recompute(
     if lead_minutes is not None:
         plan.lead_minutes = lead_minutes
     for cp in plan.cinemas:
-        if cp.has_wall and not cp.error:
+        if cp.has_wall and not cp.error and not cp.manual:
             recompute_cinema(cp, plan, config, region)
 
 
@@ -192,23 +245,32 @@ def remember_films(plan: WeekPlan, catalog: FilmCatalog) -> None:
 def save_week(plan: WeekPlan, wb_path: Path, catalog: FilmCatalog) -> Path:
     """Sauvegarde le classeur, écrit la semaine, mémorise les films.
 
+    Le classeur est relu juste avant l'écriture ; si quelqu'un l'a modifié
+    depuis la préparation du planning (fichier partagé), rien n'est écrit.
     Retourne le chemin de la sauvegarde (pour « Annuler »).
     """
     if writer.is_open_in_excel(wb_path):
         raise writer.WorkbookLockedError(str(wb_path))
+    stamp = writer.file_stamp(wb_path)
+    if plan.source_mtime is not None and abs(stamp - plan.source_mtime) > 1e-6:
+        raise writer.WorkbookChangedError(str(wb_path))
     wb = reader.load(wb_path)
     writer.write_week(wb, plan)
     bkp = writer.backup(wb_path)
-    writer.save(wb, wb_path)
+    writer.save(wb, wb_path, expected_stamp=stamp)
     remember_films(plan, catalog)
     return bkp
 
 
 def summary(plan: WeekPlan) -> str:
     walls = [c for c in plan.cinemas if c.has_wall]
-    n_rows = sum(len(c.rows) for c in walls)
+    auto = [c for c in walls if not c.manual]
+    manual = [c for c in walls if c.manual]
+    n_rows = sum(len(c.rows) for c in auto)
     n_warn = len(plan.warnings) + len(plan.films_missing_content())
-    s = f"{len(walls)} cinémas, {n_rows} lignes"
+    s = f"{len(auto)} cinémas calculés ({n_rows} lignes)"
+    if manual:
+        s += f", {len(manual)} en saisie manuelle"
     if n_warn:
         s += f", {n_warn} point{'s' if n_warn > 1 else ''} à vérifier"
     return s

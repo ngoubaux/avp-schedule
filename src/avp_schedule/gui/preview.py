@@ -6,8 +6,8 @@ import re
 from dataclasses import dataclass
 from datetime import time
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QBrush, QFont
+from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtGui import QBrush, QDesktopServices, QFont
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
@@ -26,9 +26,10 @@ from PySide6.QtWidgets import (
 
 from .. import service
 from ..domain.models import (
-    ALL_DAY, DAY_NAMES_EN, EOD, NO_AVP, NO_SHOWS, TO_CHECK, Segment,
+    ALL_DAY, EOD, NO_AVP, NO_SHOWS, TO_CHECK, WEEKDAY_NAMES_EN, Segment,
 )
 from ..domain.week import sheet_name, week_days
+from ..excel.writer import WorkbookChangedError
 from .common import DAY_HEADER, GREEN, NO_WALL, TO_CHECK as TO_CHECK_COLOR, Page, primary_button, run_task, show_error
 from .state import AppState
 
@@ -72,6 +73,7 @@ def fmt_time(t: time | None) -> str:
 class PreviewPage(Page):
     back = Signal()
     saved = Signal(str, str)  # nom de feuille, résumé
+    restart = Signal()  # le classeur a changé : refaire la préparation
 
     def __init__(self, state: AppState):
         super().__init__(
@@ -103,6 +105,7 @@ class PreviewPage(Page):
         self.table.verticalHeader().setVisible(False)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.itemChanged.connect(self._edited)
+        self.table.itemDoubleClicked.connect(self._open_site)
         self.table.setHorizontalHeaderLabels([chr(ord("A") + i) for i in range(NCOLS)])
         hh = self.table.horizontalHeader()
         hh.setSectionResizeMode(QHeaderView.Interactive)
@@ -119,6 +122,7 @@ class PreviewPage(Page):
         self.warnings = QListWidget()
         self.warnings.setWordWrap(True)
         self.warnings.itemClicked.connect(self._goto)
+        self.warnings.itemDoubleClicked.connect(self._open_warning_site)
         sl.addWidget(self.warnings)
         split.addWidget(side)
         split.setStretchFactor(0, 4)
@@ -167,7 +171,8 @@ class PreviewPage(Page):
             return r
 
         days = week_days(plan.week_start)
-        r = add(RowRef("header"), {2 + 2 * i: n for i, n in enumerate(DAY_NAMES_EN)} | {16: "Complete"})
+        r = add(RowRef("header"), {2 + 2 * i: WEEKDAY_NAMES_EN[d.weekday()] for i, d in enumerate(days)}
+                | {16: "Complete"})
         for c in range(2, 16):
             t.item(r, c).setBackground(QBrush(DAY_HEADER))
             t.item(r, c).setFont(bold)
@@ -182,10 +187,37 @@ class PreviewPage(Page):
         t.item(r, 0).setFont(bold)
         t.item(r, 1).setFont(bold)
 
-        walls = [(i, c) for i, c in enumerate(plan.cinemas) if c.has_wall]
-        others = [(i, c) for i, c in enumerate(plan.cinemas) if not c.has_wall]
+        index = {id(c): i for i, c in enumerate(plan.cinemas)}
+        for si, (section, cinemas) in enumerate(plan.by_section()):
+            if si > 0:
+                rr = add(RowRef("header"), {0: section})
+                t.item(rr, 0).setFont(bold)
+            walls = [(index[id(c)], c) for c in cinemas if c.has_wall]
+            others = [(index[id(c)], c) for c in cinemas if not c.has_wall]
+            self._fill_section(t, add, walls, others, plan)
+        self._filling = False
+        self._fill_warnings()
+
+    def _fill_section(self, t, add, walls, others, plan) -> None:
         for ci, c in walls:
-            add(RowRef("cinema", ci), {0: c.name}, GREEN)
+            rr = add(RowRef("cinema", ci), {0: c.name + ("   🔗" if c.url else "")}, GREEN)
+            if c.url:
+                t.item(rr, 0).setToolTip(f"Double-cliquez pour ouvrir le site : {c.url}")
+            if c.manual:
+                if not c.manual_rows:
+                    rr = add(RowRef("special", ci), {2: "Saisie manuelle : à compléter dans Excel"})
+                    t.setSpan(rr, 2, 1, 14)
+                for mr in c.manual_rows:
+                    vals = {0: mr.title, 1: mr.content or ""}
+                    for d, (s_, e_) in mr.times.items():
+                        vals[2 + 2 * d] = fmt_time(s_) if isinstance(s_, time) else (s_ or "")
+                        vals[3 + 2 * d] = fmt_time(e_) if isinstance(e_, time) else (e_ or "")
+                    rr = add(RowRef("special", ci), vals)
+                    for col in range(NCOLS):
+                        t.item(rr, col).setForeground(QBrush(Qt.darkGray))
+                        t.item(rr, col).setToolTip("Saisie manuelle : ligne reprise telle quelle, "
+                                                   "horaires à compléter dans Excel")
+                continue
             if c.error:
                 rr = add(RowRef("special", ci), {0: TO_CHECK, 1: TO_CHECK})
                 for col in range(0, 16):
@@ -218,16 +250,22 @@ class PreviewPage(Page):
             rr = add(RowRef("cinema", ci), {0: c.name, 1: NO_AVP}, GREEN)
             for col in range(1, 16):
                 t.item(rr, col).setBackground(QBrush(NO_WALL))
-        self._filling = False
-        self._fill_warnings()
 
     def _fill_warnings(self) -> None:
         plan = self.state.plan
         self.warnings.clear()
+        if plan.update_existing:
+            it = QListWidgetItem("Mise à jour d'une semaine existante : seuls les cinémas "
+                                 "automatiques sont recalculés, les saisies de l'équipe sont gardées.")
+            it.setForeground(QBrush(Qt.darkBlue))
+            self.warnings.addItem(it)
         for ci, c in enumerate(plan.cinemas):
             msgs = list(c.warnings)
             if c.error:
                 msgs.insert(0, f"à compléter à la main : {c.error}")
+            if c.manual and not plan.update_existing and not c.warnings:
+                msgs.append("saisie manuelle : horaires à compléter"
+                            + (" (double-clic : ouvrir le site)" if c.url else ""))
             for m in msgs:
                 it = QListWidgetItem(f"{c.name} — {m}")
                 it.setData(Qt.UserRole, ci)
@@ -236,6 +274,18 @@ class PreviewPage(Page):
             self.warnings.addItem(QListWidgetItem(f"{f.title} — choisir une vidéo"))
         if not self.warnings.count():
             self.warnings.addItem("Aucun point à vérifier.")
+
+    def _open_site(self, item: QTableWidgetItem) -> None:
+        ref = self.refs[item.row()]
+        if ref.kind == "cinema" and item.column() == 0:
+            url = self.state.plan.cinemas[ref.cinema].url
+            if url:
+                QDesktopServices.openUrl(QUrl(url))
+
+    def _open_warning_site(self, item: QListWidgetItem) -> None:
+        ci = item.data(Qt.UserRole)
+        if ci is not None and self.state.plan.cinemas[ci].url:
+            QDesktopServices.openUrl(QUrl(self.state.plan.cinemas[ci].url))
 
     def _goto(self, item: QListWidgetItem) -> None:
         ci = item.data(Qt.UserRole)
@@ -310,6 +360,7 @@ class PreviewPage(Page):
             self._status("Une plage n'a pas d'heure de début : complétez-la avant d'enregistrer.")
             return
         self.save_btn.setEnabled(False)
+        self._status("Enregistrement en cours… (quelques secondes pour un grand classeur)")
 
         def job():
             bkp = service.save_week(plan, self.state.workbook, self.state.catalog)
@@ -322,8 +373,12 @@ class PreviewPage(Page):
         self.save_btn.setEnabled(True)
         self.state.last_backup = bkp
         self.state.config.save()
-        self.saved.emit(sheet_name(self.state.plan.week_start), service.summary(self.state.plan))
+        plan = self.state.plan
+        self.saved.emit(sheet_name(plan.week_start, plan.sheet_separator), service.summary(plan))
 
     def _failed(self, err: Exception) -> None:
         self.save_btn.setEnabled(True)
+        if isinstance(err, WorkbookChangedError):
+            show_error(self, err, retry=self.restart.emit)
+            return
         show_error(self, err, retry=self._save)

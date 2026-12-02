@@ -49,12 +49,24 @@ def log_dir() -> Path:
     return p
 
 
+AUTO = "auto"  # horaires calculés avec le service des séances
+MANUAL = "manual"  # saisie à la main (pays non couvert, ou choix)
+
+
 class CinemaConfig(BaseModel):
     name: str  # nom tel qu'écrit dans le classeur
     api_id: str | None = None  # identifiant API Cinéma (jamais montré à l'utilisateur)
     api_label: str | None = None  # nom et ville côté API, pour l'affichage
+    country: str | None = None  # pays du cinéma (renseigné à la liaison au service)
     has_wall: bool = True
+    mode: str = AUTO
+    url: str | None = None  # site du cinéma, pour vérifier les horaires
     lead_minutes: int | None = None  # surcharge de l'avance d'affichage
+
+    @property
+    def is_auto(self) -> bool:
+        """Horaires calculés automatiquement (cinéma relié, mode automatique)."""
+        return self.has_wall and self.mode == AUTO and bool(self.api_id)
 
 
 class GenreRule(BaseModel):
@@ -72,22 +84,65 @@ COUNTRIES = {
 }
 
 
-class RegionConfig(BaseModel):
-    """Une région = un classeur Excel + sa liste de cinémas, reprise chaque semaine."""
+class SectionConfig(BaseModel):
+    """Un bloc de la feuille, sous un titre (ex. « France », « EMEA », « USA »)."""
 
-    name: str  # écrit en A3 de chaque feuille (ex. « France »)
-    country: str = "FR"  # pays des cinémas, pour le service des séances
-    workbook: str | None = None  # chemin du classeur de la région
+    name: str
     cinemas: list[CinemaConfig] = Field(default_factory=list)
+
+
+class RegionConfig(BaseModel):
+    """Une région = un classeur Excel, ses sections et leurs cinémas, repris chaque semaine."""
+
+    name: str
+    country: str = "FR"  # pays proposé par défaut pour chercher un cinéma
+    workbook: str | None = None  # chemin du classeur de la région
+    sections: list[SectionConfig] = Field(default_factory=list)
     lead_minutes: int | None = None  # surcharge de l'avance par défaut
+    week_start_day: int = 2  # jour de début de semaine (0 = lundi, 2 = mercredi, 3 = jeudi)
+    sheet_separator: str = " - "  # « 25.11 - 01.12 » ou « 26.11-02.12 »
+
+    @model_validator(mode="before")
+    @classmethod
+    def _migrate_flat_cinemas(cls, data: Any) -> Any:
+        """Ancien format (liste de cinémas sans section) → une section du nom de la région."""
+        if isinstance(data, dict) and "cinemas" in data and "sections" not in data:
+            data = dict(data)
+            cinemas = data.pop("cinemas") or []
+            data["sections"] = [{"name": data.get("name") or "France", "cinemas": cinemas}]
+        return data
 
     @property
     def workbook_path(self) -> Path | None:
         return Path(self.workbook) if self.workbook else None
 
+    @property
+    def cinemas(self) -> list[CinemaConfig]:
+        """Tous les cinémas, section par section (lecture seule)."""
+        return [c for s in self.sections for c in s.cinemas]
+
+    @cinemas.setter
+    def cinemas(self, value: list[CinemaConfig]) -> None:
+        """Remplace la liste par une section unique (usage simple, une seule section)."""
+        self.ensure_section(self.sections[0].name if self.sections else None).cinemas = list(value)
+        del self.sections[1:]
+
+    def section_of(self, cinema: CinemaConfig) -> SectionConfig | None:
+        return next((s for s in self.sections if any(c is cinema for c in s.cinemas)), None)
+
+    def ensure_section(self, name: str | None = None) -> SectionConfig:
+        name = name or self.name
+        sec = next((s for s in self.sections if s.name == name), None)
+        if sec is None:
+            sec = SectionConfig(name=name)
+            self.sections.append(sec)
+        return sec
+
 
 class AppConfig(BaseModel):
-    regions: list[RegionConfig] = Field(default_factory=lambda: [RegionConfig(name="France")])
+    regions: list[RegionConfig] = Field(
+        default_factory=lambda: [RegionConfig(name="France", sections=[SectionConfig(name="France")])]
+    )
     current_region: str | None = None
     lead_minutes: int = 15
     all_day_enabled: bool = False
@@ -108,11 +163,12 @@ class AppConfig(BaseModel):
         if not any(k in data for k in ("cinemas", "region", "country", "last_workbook")):
             return data
         data = dict(data)
+        name = data.pop("region", None) or "France"
         region = {
-            "name": data.pop("region", None) or "France",
+            "name": name,
             "country": data.pop("country", None) or "FR",
             "workbook": data.pop("last_workbook", None),
-            "cinemas": data.pop("cinemas", None) or [],
+            "sections": [{"name": name, "cinemas": data.pop("cinemas", None) or []}],
         }
         data["regions"] = [region]
         data["current_region"] = region["name"]
@@ -122,7 +178,7 @@ class AppConfig(BaseModel):
     def current(self) -> RegionConfig:
         """La région sélectionnée (créée au besoin)."""
         if not self.regions:
-            self.regions.append(RegionConfig(name="France"))
+            self.regions.append(RegionConfig(name="France", sections=[SectionConfig(name="France")]))
         return self.get_region(self.current_region) or self.regions[0]
 
     def get_region(self, name: str | None) -> RegionConfig | None:
@@ -131,7 +187,7 @@ class AppConfig(BaseModel):
     def add_region(self, name: str, country: str = "FR") -> RegionConfig:
         if self.get_region(name):
             raise ValueError(f"La région « {name} » existe déjà.")
-        r = RegionConfig(name=name, country=country)
+        r = RegionConfig(name=name, country=country, sections=[SectionConfig(name=name)])
         self.regions.append(r)
         return r
 

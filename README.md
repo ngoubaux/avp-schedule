@@ -21,14 +21,31 @@ src/avp_schedule/
   cli.py      ligne de commande de support (new-week --dry-run, check, import)
 ```
 
-### Régions
+### Régions, sections, cinémas
 
 Une région (`RegionConfig`) regroupe :
-- un nom, écrit en A3 ;
-- un pays (`FR`, `DE`, `GB`, `US` ou `AU`), utilisé pour la recherche de cinémas dans l'API ;
 - un classeur ;
-- une liste ordonnée de cinémas, reprise chaque semaine ;
-- une avance d'affichage facultative.
+- des **sections** (`SectionConfig`), c'est-à-dire les titres de blocs de la feuille (A3 puis
+  lignes en gras, par exemple « EMEA » et « USA »), chacune avec sa liste ordonnée de cinémas,
+  reprise chaque semaine ;
+- un pays proposé par défaut pour la recherche ;
+- un jour de début de semaine (`week_start_day`), le séparateur du nom des feuilles, et une
+  avance d'affichage facultative.
+
+Un cinéma (`CinemaConfig`) a :
+- un **mode** : `auto` (horaires calculés via l'API quand il est relié) ou `manual` (bloc repris
+  de la feuille précédente sans horaires, ou conservé tel quel lors d'une mise à jour) ;
+- un **site** (`url`), écrit en lien sur son nom dans la feuille.
+
+### Fichier partagé
+
+- La mise en forme est recopiée cinéma par cinéma depuis la feuille de référence.
+- Une semaine existante est reconstruite à la même place. Seuls les cinémas automatiques sont
+  recalculés ; les blocs manuels sont recopiés cellule par cellule (valeurs, styles, liens,
+  fusions).
+- L'écriture est refusée (`WorkbookChangedError`) si le fichier a changé depuis la préparation.
+- Les lectures passent par `reader.load_cached` : un grand classeur peut demander plusieurs
+  secondes à charger.
 
 L'avance appliquée est celle du cinéma, sinon celle de la région, sinon la valeur générale. Le
 catalogue des films validés est commun à toutes les régions. Une ancienne `config.yaml` à une

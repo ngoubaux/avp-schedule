@@ -3,9 +3,10 @@
 AVP Schedule prépare chaque semaine la feuille Excel envoyée au programmateur du
 **mur d'images** des salles Dolby Cinema. L'application :
 
-- récupère les séances **Dolby Cinema** de chaque cinéma ;
+- récupère les séances **Dolby Cinema** de chaque cinéma couvert par le service des séances ;
 - calcule les horaires d'affichage du mur ;
-- propose la vidéo adaptée à chaque film.
+- propose la vidéo adaptée à chaque film ;
+- prépare les lignes des cinémas **en saisie manuelle**, que l'équipe complète dans Excel.
 
 Il ne vous reste qu'à vérifier, puis à enregistrer.
 
@@ -43,23 +44,51 @@ Sur le nouvel ordinateur :
 
 1. Cliquez sur **Choisir un autre fichier…** et sélectionnez le classeur de votre région
    (ex. `AVP_Schedule_France.xlsx`). L'application y reprend automatiquement :
-   - la liste des cinémas ;
+   - les sections et la liste des cinémas, dans l'ordre de la dernière feuille ;
+   - le site de chaque cinéma, quand son nom est un lien dans le classeur ;
+   - le jour de début de semaine (mercredi, jeudi…) ;
    - la vidéo déjà utilisée pour chaque film.
 2. La fenêtre **Paramètres** s'ouvre :
    - **Clé d'API** : collez la clé créée sur api-cinema.com, puis cliquez sur **Tester**.
-   - **Cinémas** : pour chaque cinéma marqué *⚠ non relié*, sélectionnez-le, cliquez sur
-     **Relier au service…**, cherchez-le par son nom ou sa ville, puis choisissez-le dans la liste.
-     Décochez **Mur d'images** pour un cinéma sans mur (« NO AVP »).
+   - **Cinémas** : pour chaque cinéma d'un pays couvert (voir plus bas), sélectionnez-le,
+     cliquez sur **Relier au service…**, choisissez le pays, cherchez-le par son nom ou sa ville,
+     puis choisissez-le dans la liste. Il passe alors en mode **Automatique**.
+     Décochez **Mur** pour un cinéma sans mur (« NO AVP »).
    - **Général** : réglez l'**avance d'affichage**, c'est-à-dire le nombre de minutes pendant
      lesquelles le mur montre le film avant la séance.
 3. Cliquez sur **Enregistrer**.
 
 ![Paramètres — cinémas](docs/images/6-parametres-cinemas.png)
 
+## Cinémas automatiques et cinémas en saisie manuelle
+
+Le service des séances couvre **cinq pays** : France, Allemagne, Royaume-Uni, États-Unis et
+Australie. Dans **Paramètres → Cinémas**, chaque cinéma a un **mode**.
+
+| Mode | Pour qui | Ce que fait l'application |
+|---|---|---|
+| **Automatique** | Cinémas reliés au service (ex. Pathé, AMC, Kinopolis, Odeon) | Récupère les séances Dolby et calcule les horaires du mur. |
+| **Saisie manuelle** | Pays non couverts (Pays-Bas, Autriche, Moyen-Orient…), ou par choix | Reprend les films et les vidéos de la semaine précédente, **sans les horaires**. L'équipe complète les horaires dans Excel. |
+
+Un cinéma en mode automatique mais pas encore relié au service est traité en saisie manuelle,
+et l'aperçu le signale.
+
+### Vérifier sur le site du cinéma
+
+Chaque cinéma peut avoir son **site web** (colonne **Site web** dans **Paramètres → Cinémas**).
+Il est repris du classeur quand le nom du cinéma y est un lien, ou du service des séances quand
+on relie le cinéma. Vous pouvez aussi coller une adresse à la main.
+
+- Dans la feuille Excel, le **nom du cinéma est un lien** : un clic ouvre son site.
+- Dans l'application, **double-cliquez sur le nom d'un cinéma** (récupération des séances,
+  aperçu, liste « Points à vérifier ») pour ouvrir son site et comparer les horaires. Le
+  symbole 🔗 indique qu'un site est renseigné.
+
 ## Plusieurs régions ou pays
 
-Chaque **région** a son propre **classeur Excel** et sa propre **liste de cinémas**. Cette liste
-est reprise chaque semaine, dans le même ordre.
+Chaque **région** a son propre **classeur Excel**. Dans ce classeur, les cinémas sont rangés en
+**sections** : les titres de blocs de la feuille, par exemple « France », ou « EMEA » et « USA ».
+La liste des cinémas de chaque section est reprise chaque semaine, dans le même ordre.
 
 - **Changer de région** : en haut de l'accueil, choisissez la région dans la liste **Région**.
   L'application affiche alors son classeur et ses dernières semaines.
@@ -68,10 +97,16 @@ est reprise chaque semaine, dans le même ordre.
      **Ajouter une région…**.
   2. Donnez-lui un nom ; il sera écrit en haut de chaque feuille.
   3. Choisissez son pays : France, Allemagne, Royaume-Uni, États-Unis ou Australie.
-  4. Choisissez son classeur. Les cinémas de sa dernière feuille sont repris automatiquement ;
-     il ne reste qu'à les relier au service (onglet **Cinémas**).
-- **Modifier la liste des cinémas d'une région** : **Paramètres → Cinémas**, choisissez la région
-  en haut de l'onglet, puis ajoutez, retirez ou réordonnez les cinémas.
+  4. Choisissez son classeur. Les sections, les cinémas, leurs sites et le jour de début de
+     semaine de sa dernière feuille sont repris automatiquement. Les cinémas sont d'abord en
+     saisie manuelle : reliez au service ceux des pays couverts (onglet **Cinémas**).
+- **Modifier la liste des cinémas** : **Paramètres → Cinémas**. Choisissez la **région** puis la
+  **section** en haut de l'onglet, puis ajoutez, retirez ou réordonnez les cinémas (▲ ▼).
+  **Changer de section…** déplace un cinéma, par exemple de « EMEA » vers « USA ».
+- **Gérer les sections** : bouton **Gérer les sections…** pour ajouter, renommer, monter ou
+  retirer une section.
+- **Début de semaine** : chaque région a le sien (onglet **Régions**), par exemple mercredi pour
+  la France et jeudi pour un autre classeur.
 - **Avance d'affichage** : une valeur générale (onglet **Général**), modifiable pour une région
   (onglet **Régions**) ou pour un cinéma (onglet **Cinémas**).
 
@@ -80,12 +115,15 @@ est reprise chaque semaine, dans le même ordre.
 Les vidéos choisies pour un film sont partagées entre toutes les régions : un film validé en
 France est déjà proposé avec la même vidéo en Allemagne.
 
-## La routine du mercredi, en 5 étapes
+## La routine de chaque semaine, en 5 étapes
 
 ### 1. Accueil
 
 Vérifiez la **région** en haut de l'écran. L'application propose la semaine qui suit la
 dernière feuille du classeur de cette région. Cliquez sur **Créer la semaine…**.
+
+Si la feuille de cette semaine existe déjà, le bouton devient **Mettre à jour la semaine…**
+(voir « Classeur partagé » plus bas).
 
 ![Accueil](docs/images/1-accueil.png)
 
@@ -94,7 +132,10 @@ dernière feuille du classeur de cette région. Cliquez sur **Créer la semaine�
 Une barre de progression avance cinéma par cinéma.
 
 - ✔ : les séances Dolby du cinéma ont été trouvées.
-- ⚠ : le cinéma devra être complété à la main dans Excel. Les autres cinémas sont quand même traités.
+- ✎ : cinéma en saisie manuelle. Ses lignes sont préparées et l'équipe complète les horaires.
+- ⚠ : le service n'a pas répondu pour ce cinéma, il devra être complété à la main dans Excel.
+  Les autres cinémas sont quand même traités.
+- 🔗 : double-cliquez sur la ligne pour ouvrir le site du cinéma.
 
 ![Récupération](docs/images/2-recuperation.png)
 
@@ -119,20 +160,44 @@ La feuille s'affiche telle qu'elle sera écrite.
 - **Double-cliquez** sur une case pour corriger un titre, une vidéo ou un horaire
   (écrivez `13:45`, ou `eod` pour « jusqu'à la fin de journée »).
 - Les cases **orange** sont à vérifier. La liste de droite les reprend : cliquez sur une ligne
-  pour aller au cinéma concerné.
-- Modifier l'**avance d'affichage** recalcule tous les horaires.
+  pour aller au cinéma concerné, double-cliquez pour ouvrir son site.
+- Les lignes en **gris** sont celles des cinémas en saisie manuelle : elles sont recopiées telles
+  quelles et se complètent dans Excel.
+- **Double-cliquez sur le nom d'un cinéma** pour ouvrir son site et vérifier les horaires.
+- Modifier l'**avance d'affichage** recalcule tous les horaires des cinémas automatiques.
 
 ![Aperçu](docs/images/4-apercu.png)
 
 ### 5. Enregistrement
 
 Cliquez sur **Enregistrer dans le classeur**. La nouvelle feuille est ajoutée **en premier**.
-Les feuilles des semaines précédentes ne sont jamais modifiées.
+Les feuilles des semaines précédentes ne sont jamais modifiées. Pour un grand classeur,
+l'enregistrement prend quelques secondes.
 
 - **Ouvrir le classeur** : pour vérifier ou envoyer le fichier.
 - **Annuler la dernière écriture** : remet le classeur dans son état d'avant.
 
 ![Enregistrement](docs/images/5-enregistrement.png)
+
+## Classeur partagé avec l'équipe
+
+Le classeur peut être rempli par plusieurs personnes. L'application ne touche qu'à ce qu'elle
+calcule.
+
+- **Nouvelle semaine** : la feuille est créée en premier. Les cinémas automatiques sont
+  remplis, et les cinémas en saisie manuelle sont préparés (films et vidéos, sans horaires).
+- **Mettre à jour une semaine existante** : par exemple quand les cinémas ont ajouté des séances.
+  - Seules les lignes des **cinémas automatiques** sont recalculées.
+  - Tout ce que l'équipe a saisi pour les **cinémas en saisie manuelle** est **conservé tel
+    quel** : horaires, notes, couleurs.
+  - La feuille reste à sa place, avec le même nom.
+- **Si quelqu'un enregistre le classeur pendant que vous préparez la semaine**, l'application
+  ne l'écrase pas. Elle affiche « Quelqu'un a modifié le classeur pendant la préparation ».
+  Cliquez sur **Réessayer** : la préparation est refaite à partir du fichier à jour, et les
+  séances déjà récupérées sont réutilisées.
+- **Conseil** : si le classeur est sur OneDrive, SharePoint ou Teams, lancez l'enregistrement à
+  un moment où personne ne l'a ouvert. Excel en ligne ne prévient pas l'application qu'une autre
+  personne est en train de modifier le fichier.
 
 ## Comment sont calculés les horaires du mur
 
@@ -148,6 +213,9 @@ Le mur montre un film **15 min avant sa séance**, jusqu'à **15 min avant la s�
 suivante**. Pour la dernière séance, il le montre jusqu'à la fin de journée (`eod`). Deux séances
 de suite du même film ne forment qu'une seule plage.
 
+Les horaires sont toujours ceux du **fuseau horaire du cinéma** : heure de New York pour AMC
+Empire 25, de Munich pour Kinopolis Mathäser, etc.
+
 ## En cas de problème
 
 | Message | Que faire |
@@ -157,6 +225,8 @@ de suite du même film ne forment qu'une seule plage.
 | « La clé d'API est refusée » | **Paramètres → Clé d'API** : collez à nouveau la clé, puis cliquez sur **Tester**. |
 | « Le nombre de recherches autorisées cette semaine est atteint » | Le compteur repart lundi. Complétez la feuille à la main d'ici là. |
 | Cinéma marqué *TO CHECK* | Complétez ses lignes à la main dans Excel. |
+| « Quelqu'un a modifié le classeur pendant la préparation » | Rien n'a été écrit. Cliquez sur **Réessayer**. |
+| Un cinéma reste en saisie manuelle | **Paramètres → Cinémas** : reliez-le au service (pays couverts seulement), ou laissez-le en saisie manuelle. |
 
 **Sauvegardes** : avant chaque enregistrement, une copie du classeur est rangée dans le dossier
 `Sauvegardes`, à côté du classeur.

@@ -56,6 +56,7 @@ class MainWindow(QMainWindow):
         self.films.finished.connect(lambda: self.go(self.preview))
         self.preview.back.connect(lambda: self.go(self.films))
         self.preview.saved.connect(self._saved)
+        self.preview.restart.connect(lambda: self._start(self.state.week_start))
         self.done.home.connect(lambda: self.go(self.home))
         self.go(self.home)
 

@@ -91,11 +91,17 @@ def main(src: str | None, out: str) -> None:
     reg = cfg.current()
     reg.workbook = str(wb)
     service.import_cinemas(wb, reg)
-    other = cfg.add_region("Deutschland", "DE")
-    other.cinemas = [CinemaConfig(name="Kino Beispiel (Berlin)", api_id="c1")]
+    other = cfg.add_region("Europe et USA", "DE")
+    other.week_start_day = 3
+    other.cinemas = [CinemaConfig(name="Kino Beispiel (Berlin)", api_id="c1"),
+                     CinemaConfig(name="Bioscoop Voorbeeld (Amsterdam)", mode="manual",
+                                  url="https://bioscoop-voorbeeld.nl")]
     for i, c in enumerate(reg.cinemas):
+        c.url = f"https://cinema-exemple.fr/{i}/seances"
         if c.has_wall and "Océan" not in c.name:
-            c.api_id, c.api_label = f"c{i % 10}", c.name
+            c.api_id, c.api_label, c.mode = f"c{i % 10}", c.name, "auto"
+    other.sections[0].name = "EMEA"
+    other.ensure_section("USA").cinemas = [CinemaConfig(name="Cinema Example (New York)", api_id="u1")]
     cat = FilmCatalog()
     service.import_history(wb, cfg, cat)
     state = AppState(cfg, cat)

@@ -60,6 +60,13 @@ class ApiCinema:
     name: str
     city: str
     postal_code: str | None = None
+    country: str | None = None
+    website: str | None = None  # site du cinéma (page programme quand elle est connue)
+
+    @classmethod
+    def from_api(cls, c: dict) -> "ApiCinema":
+        return cls(c["id"], c.get("name", ""), c.get("city", ""), c.get("postalCode"),
+                   c.get("country"), c.get("website") or c.get("ticketingLink") or c.get("ticketingUrl"))
 
     @property
     def label(self) -> str:
@@ -203,9 +210,7 @@ class ApiCinemaClient:
                     raise
                 continue
             for c in data.get("data", []):
-                found.setdefault(
-                    c["id"], ApiCinema(c["id"], c.get("name", ""), c.get("city", ""), c.get("postalCode"))
-                )
+                found.setdefault(c["id"], ApiCinema.from_api(c))
         return list(found.values())
 
     def week_showtimes(
