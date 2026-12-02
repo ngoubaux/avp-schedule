@@ -10,3 +10,4 @@ samples/
 *.xlsx
 !tests/fixtures/*.xlsx
 Sauvegardes/
+*.egg-info/
