@@ -24,7 +24,10 @@ KEYRING_SERVICE = "AVP Schedule"
 KEYRING_USER = "api-cinema"
 ENV_KEY = "AVP_API_CINEMA_KEY"
 DOLBY = "DOLBY"
-CACHE_TTL_SECONDS = 6 * 3600
+CACHE_TTL_SECONDS = 24 * 3600
+# Coût observé d'une semaine complète pour un multiplexe avec l'offre gratuite
+# (pages de 50 séances) : environ 9 requêtes.
+REQUESTS_PER_CINEMA_FREE = 9
 
 
 class ApiError(Exception):

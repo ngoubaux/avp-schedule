@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import service
+from ..api.client import REQUESTS_PER_CINEMA_FREE
 from ..config.settings import COUNTRIES
 from ..domain.models import FilmInfo
 from ..domain.week import french_label, week_start_for
@@ -260,6 +261,18 @@ class FetchPage(Page):
         self.layout_.addLayout(row)
 
     def start(self, week: date) -> None:
+        q = self.state.quota
+        linked = sum(1 for c in self.state.region.cinemas if c.has_wall and c.api_id)
+        need = linked * REQUESTS_PER_CINEMA_FREE
+        if q.remaining is not None and q.limit is not None and q.limit <= 150 and q.remaining < need:
+            if QMessageBox.question(
+                self, "Recherches restantes",
+                f"Il reste {q.remaining} recherches cette semaine, et une semaine complète en "
+                f"demande environ {need} avec l'offre gratuite. Certains cinémas risquent "
+                "d'être à compléter à la main. Continuer quand même ?",
+            ) != QMessageBox.Yes:
+                self.cancelled.emit()
+                return
         self.state.week_start = week
         self.week_label.setText(f"{self.state.region.name} — semaine {french_label(week)}")
         self.list.clear()
