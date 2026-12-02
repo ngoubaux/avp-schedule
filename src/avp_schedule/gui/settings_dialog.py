@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QDialogButtonBox,
+    QFileDialog,
     QFormLayout,
     QHBoxLayout,
     QHeaderView,
@@ -27,8 +28,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from pathlib import Path
+
+from .. import service
 from ..api.client import ApiCinemaClient, get_api_key, set_api_key
-from ..config.settings import CinemaConfig, GenreRule, cache_dir
+from ..config.settings import COUNTRIES, CinemaConfig, GenreRule, cache_dir
 from .common import run_task, show_error
 from .state import AppState
 
@@ -36,9 +40,10 @@ from .state import AppState
 class CinemaSearchDialog(QDialog):
     """Relier un cinéma du classeur au service des séances, sans identifiant visible."""
 
-    def __init__(self, parent, state: AppState, query: str):
+    def __init__(self, parent, state: AppState, query: str, country: str = "FR"):
         super().__init__(parent)
-        self.setWindowTitle("Trouver le cinéma")
+        self.country = country
+        self.setWindowTitle(f"Trouver le cinéma — {COUNTRIES.get(country, country)}")
         self.resize(520, 420)
         self.state = state
         self.result = None
@@ -75,7 +80,7 @@ class CinemaSearchDialog(QDialog):
         def job():
             client = ApiCinemaClient(get_api_key(), cache_dir=cache_dir())
             try:
-                return client.search_cinemas(text, self.state.config.country)
+                return client.search_cinemas(text, self.country)
             finally:
                 client.close()
 
@@ -114,13 +119,16 @@ class SettingsDialog(QDialog):
         if first_run:
             intro = QLabel(
                 "<b>Bienvenue !</b> Trois réglages avant de commencer : "
-                "1) collez la clé d'API, 2) reliez chaque cinéma au service des séances, "
+                "1) collez la clé d'API, 2) vérifiez les régions (pays et classeur de chacune) "
+                "et reliez leurs cinémas au service des séances, "
                 "3) vérifiez l'avance d'affichage du mur (onglet Général)."
             )
             intro.setWordWrap(True)
             lay.addWidget(intro)
+        self.edit_region = self.cfg.current().name  # région affichée dans l'onglet Cinémas
         self.tabs = QTabWidget()
         self.tabs.addTab(self._key_tab(), "Clé d'API")
+        self.tabs.addTab(self._regions_tab(), "Régions")
         self.tabs.addTab(self._cinemas_tab(), "Cinémas")
         self.tabs.addTab(self._videos_tab(), "Vidéos du mur")
         self.tabs.addTab(self._general_tab(), "Général")
@@ -176,12 +184,179 @@ class SettingsDialog(QDialog):
 
         run_task(job, on_done=ok, on_error=ko)
 
+    # --- Régions ---
+    def show_tab(self, name: str) -> None:
+        idx = {"key": 0, "regions": 1, "cinemas": 2, "videos": 3, "general": 4}.get(name, 0)
+        self.tabs.setCurrentIndex(idx)
+
+    def _regions_tab(self) -> QWidget:
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        expl = QLabel("Une région = un classeur Excel et sa liste de cinémas. Le nom de la région "
+                      "est écrit en haut de chaque feuille (cellule A3). Le pays sert à chercher "
+                      "les séances.")
+        expl.setWordWrap(True)
+        lay.addWidget(expl)
+        self.reg = QTableWidget(0, 4)
+        self.reg.setHorizontalHeaderLabels(["Région", "Pays", "Classeur Excel", "Avance (min)"])
+        self.reg.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
+        self.reg.setColumnWidth(0, 170)
+        self.reg.setColumnWidth(1, 150)
+        self.reg.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.reg.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.reg.verticalHeader().setVisible(False)
+        self.reg.itemChanged.connect(self._rename_region)
+        lay.addWidget(self.reg, 1)
+        row = QHBoxLayout()
+        for label, fn in (("Ajouter une région…", self._add_region),
+                          ("Choisir le classeur…", self._choose_region_workbook),
+                          ("Voir ses cinémas", self._show_region_cinemas),
+                          ("Retirer", self._remove_region)):
+            b = QPushButton(label)
+            b.clicked.connect(fn)
+            row.addWidget(b)
+        row.addStretch(1)
+        lay.addLayout(row)
+        self._fill_regions()
+        return w
+
+    def _fill_regions(self) -> None:
+        self.reg.blockSignals(True)
+        self.reg.setRowCount(0)
+        for reg in self.cfg.regions:
+            r = self.reg.rowCount()
+            self.reg.insertRow(r)
+            self.reg.setItem(r, 0, QTableWidgetItem(reg.name))
+            combo = QComboBox()
+            for code, label in COUNTRIES.items():
+                combo.addItem(label, code)
+            combo.setCurrentIndex(max(0, combo.findData(reg.country)))
+            combo.currentIndexChanged.connect(
+                lambda _i, rg=reg, cb=combo: setattr(rg, "country", cb.currentData()))
+            self.reg.setCellWidget(r, 1, combo)
+            wb = QTableWidgetItem(reg.workbook_path.name if reg.workbook else "— aucun —")
+            wb.setToolTip(reg.workbook or "")
+            wb.setFlags(wb.flags() & ~Qt.ItemIsEditable)
+            self.reg.setItem(r, 2, wb)
+            spin = QSpinBox()
+            spin.setRange(-1, 120)
+            spin.setSpecialValueText("par défaut")
+            spin.setValue(-1 if reg.lead_minutes is None else reg.lead_minutes)
+            spin.valueChanged.connect(lambda v, rg=reg: setattr(rg, "lead_minutes", None if v < 0 else v))
+            self.reg.setCellWidget(r, 3, spin)
+        self.reg.blockSignals(False)
+
+    def _selected_region(self):
+        r = self.reg.currentRow()
+        return self.cfg.regions[r] if 0 <= r < len(self.cfg.regions) else None
+
+    def _rename_region(self, item: QTableWidgetItem) -> None:
+        if item.column() != 0 or not 0 <= item.row() < len(self.cfg.regions):
+            return
+        reg = self.cfg.regions[item.row()]
+        new = item.text().strip()
+        if not new or (new != reg.name and self.cfg.get_region(new)):
+            QMessageBox.information(self, "Nom de région", "Ce nom est vide ou déjà utilisé.")
+            self._fill_regions()
+            return
+        if self.cfg.current_region == reg.name:
+            self.cfg.current_region = new
+        if self.edit_region == reg.name:
+            self.edit_region = new
+        reg.name = new
+        self._fill_region_combo()
+
+    def _add_region(self) -> None:
+        name, ok = QInputDialog.getText(self, "Ajouter une région",
+                                        "Nom de la région (écrit en haut de chaque feuille) :")
+        if not ok or not name.strip():
+            return
+        country, ok = QInputDialog.getItem(self, "Pays", "Pays des cinémas de cette région :",
+                                           list(COUNTRIES.values()), 0, False)
+        if not ok:
+            return
+        code = next(k for k, v in COUNTRIES.items() if v == country)
+        try:
+            reg = self.cfg.add_region(name.strip(), code)
+        except ValueError as e:
+            QMessageBox.information(self, "Région", str(e))
+            return
+        self._fill_regions()
+        self.reg.selectRow(len(self.cfg.regions) - 1)
+        self._fill_region_combo()
+        if QMessageBox.question(self, "Classeur",
+                                f"Choisir maintenant le classeur Excel de « {reg.name} » ?") == QMessageBox.Yes:
+            self._choose_region_workbook()
+
+    def _choose_region_workbook(self) -> None:
+        reg = self._selected_region()
+        if reg is None:
+            QMessageBox.information(self, "Classeur", "Sélectionnez d'abord une région.")
+            return
+        start = str(reg.workbook_path.parent) if reg.workbook else str(Path.home())
+        path, _ = QFileDialog.getOpenFileName(self, f"Classeur de « {reg.name} »", start,
+                                              "Classeurs Excel (*.xlsx)")
+        if not path:
+            return
+        reg.workbook = path
+        try:
+            n = service.import_cinemas(Path(path), reg, self.cfg.contents)
+            service.import_history(Path(path), self.cfg, self.state.catalog)
+        except Exception as e:  # noqa: BLE001
+            show_error(self, e)
+            n = 0
+        self._fill_regions()
+        if n:
+            QMessageBox.information(self, "Cinémas importés",
+                                    f"{n} cinéma(s) repris de la dernière feuille du classeur. "
+                                    "Reliez-les au service des séances dans l'onglet Cinémas.")
+            self._show_region_cinemas()
+
+    def _show_region_cinemas(self) -> None:
+        reg = self._selected_region()
+        if reg is None:
+            return
+        self.edit_region = reg.name
+        self._fill_region_combo()
+        self._fill_cinemas()
+        self.show_tab("cinemas")
+
+    def _remove_region(self) -> None:
+        reg = self._selected_region()
+        if reg is None:
+            return
+        if len(self.cfg.regions) == 1:
+            QMessageBox.information(self, "Retirer", "Il faut garder au moins une région.")
+            return
+        if QMessageBox.question(
+            self, "Retirer",
+            f"Retirer la région « {reg.name} » et sa liste de cinémas ?\n"
+            "Le classeur Excel n'est pas supprimé.",
+        ) != QMessageBox.Yes:
+            return
+        self.cfg.regions.remove(reg)
+        if self.cfg.current_region == reg.name:
+            self.cfg.current_region = self.cfg.regions[0].name
+        if self.edit_region == reg.name:
+            self.edit_region = self.cfg.current().name
+        self._fill_regions()
+        self._fill_region_combo()
+        self._fill_cinemas()
+
     # --- Cinémas ---
     def _cinemas_tab(self) -> QWidget:
         w = QWidget()
         lay = QVBoxLayout(w)
-        lay.addWidget(QLabel("Les cinémas apparaissent dans la feuille dans cet ordre. "
-                             "Décochez « Mur d'images » pour un cinéma « NO AVP »."))
+        top = QHBoxLayout()
+        top.addWidget(QLabel("<b>Région :</b>"))
+        self.cin_region = QComboBox()
+        self.cin_region.currentTextChanged.connect(self._cin_region_changed)
+        top.addWidget(self.cin_region)
+        top.addStretch(1)
+        lay.addLayout(top)
+        lay.addWidget(QLabel("Cette liste est reprise chaque semaine, dans cet ordre, pour la "
+                             "feuille de la région. Décochez « Mur d'images » pour un cinéma "
+                             "« NO AVP »."))
         self.cin = QTableWidget(0, 4)
         self.cin.setHorizontalHeaderLabels(["Nom dans le classeur", "Service des séances",
                                             "Mur d'images", "Avance (min)"])
@@ -201,13 +376,32 @@ class SettingsDialog(QDialog):
         row.addStretch(1)
         lay.addLayout(row)
         self.cin.itemChanged.connect(self._rename)
+        self._fill_region_combo()
         self._fill_cinemas()
         return w
+
+    def _region(self):
+        return self.cfg.get_region(self.edit_region) or self.cfg.current()
+
+    def _cins(self):
+        return self._region().cinemas
+
+    def _fill_region_combo(self) -> None:
+        self.cin_region.blockSignals(True)
+        self.cin_region.clear()
+        self.cin_region.addItems([r.name for r in self.cfg.regions])
+        self.cin_region.setCurrentText(self._region().name)
+        self.cin_region.blockSignals(False)
+
+    def _cin_region_changed(self, name: str) -> None:
+        if name:
+            self.edit_region = name
+            self._fill_cinemas()
 
     def _fill_cinemas(self) -> None:
         self.cin.blockSignals(True)
         self.cin.setRowCount(0)
-        for c in self.cfg.cinemas:
+        for c in self._cins():
             r = self.cin.rowCount()
             self.cin.insertRow(r)
             name = QTableWidgetItem(c.name)
@@ -234,20 +428,21 @@ class SettingsDialog(QDialog):
         self.cin.blockSignals(False)
 
     def _rename(self, item: QTableWidgetItem) -> None:
-        if item.column() == 0 and 0 <= item.row() < len(self.cfg.cinemas):
-            self.cfg.cinemas[item.row()].name = item.text().strip() or self.cfg.cinemas[item.row()].name
+        cins = self._cins()
+        if item.column() == 0 and 0 <= item.row() < len(cins):
+            cins[item.row()].name = item.text().strip() or cins[item.row()].name
 
     def _current(self) -> int:
         r = self.cin.currentRow()
-        return r if 0 <= r < len(self.cfg.cinemas) else -1
+        return r if 0 <= r < len(self._cins()) else -1
 
     def _add_cinema(self) -> None:
         name, ok = QInputDialog.getText(self, "Ajouter un cinéma",
                                         "Nom du cinéma tel qu'il doit apparaître dans le classeur :")
         if ok and name.strip():
-            self.cfg.cinemas.append(CinemaConfig(name=name.strip()))
+            self._cins().append(CinemaConfig(name=name.strip()))
             self._fill_cinemas()
-            self.cin.selectRow(len(self.cfg.cinemas) - 1)
+            self.cin.selectRow(len(self._cins()) - 1)
             self._link()
 
     def _link(self) -> None:
@@ -260,11 +455,11 @@ class SettingsDialog(QDialog):
             return
         if self.key.text().strip():
             self._store_key()
-        c = self.cfg.cinemas[r]
+        c = self._cins()[r]
         query = c.name.split("(")[0].split(",")[0]
         for word in ("Pathé", "Pathe", "Europacorp", "Cinema", "Cinéma"):
             query = query.replace(word, "")
-        dlg = CinemaSearchDialog(self, self.state, query.strip() or c.name)
+        dlg = CinemaSearchDialog(self, self.state, query.strip() or c.name, self._region().country)
         if dlg.exec() and dlg.result:
             c.api_id, c.api_label = dlg.result.id, dlg.result.label
             self._fill_cinemas()
@@ -272,17 +467,17 @@ class SettingsDialog(QDialog):
     def _remove(self) -> None:
         r = self._current()
         if r >= 0 and QMessageBox.question(
-            self, "Retirer", f"Retirer « {self.cfg.cinemas[r].name} » de la liste ?"
+            self, "Retirer", f"Retirer « {self._cins()[r].name} » de la liste ?"
         ) == QMessageBox.Yes:
-            del self.cfg.cinemas[r]
+            del self._cins()[r]
             self._fill_cinemas()
 
     def _move(self, delta: int) -> None:
         r = self._current()
         n = r + delta
-        if r < 0 or not 0 <= n < len(self.cfg.cinemas):
+        if r < 0 or not 0 <= n < len(self._cins()):
             return
-        cs = self.cfg.cinemas
+        cs = self._cins()
         cs[r], cs[n] = cs[n], cs[r]
         self._fill_cinemas()
         self.cin.selectRow(n)
@@ -356,15 +551,15 @@ class SettingsDialog(QDialog):
     def _general_tab(self) -> QWidget:
         w = QWidget()
         f = QFormLayout(w)
-        self.region = QLineEdit(self.cfg.region)
-        f.addRow("Région (cellule A3) :", self.region)
         self.lead = QSpinBox()
         self.lead.setRange(0, 120)
         self.lead.setSuffix(" min")
         self.lead.setValue(self.cfg.lead_minutes)
-        f.addRow("Avance d'affichage avant chaque séance :", self.lead)
+        f.addRow("Avance d'affichage par défaut :", self.lead)
         expl = QLabel("Le mur affiche le film X minutes avant la séance, jusqu'à X minutes avant "
-                      "la séance Dolby suivante, ou jusqu'à la fin de journée (eod).")
+                      "la séance Dolby suivante, ou jusqu'à la fin de journée (eod). Cette valeur "
+                      "peut être changée pour une région (onglet Régions) ou un cinéma "
+                      "(onglet Cinémas).")
         expl.setWordWrap(True)
         expl.setStyleSheet("color:gray")
         f.addRow("", expl)
@@ -389,6 +584,11 @@ class SettingsDialog(QDialog):
         return True
 
     def accept(self) -> None:
+        names = [r.name.strip() for r in self.cfg.regions]
+        if any(not n for n in names) or len(set(names)) != len(names):
+            QMessageBox.information(self, "Régions", "Chaque région doit avoir un nom différent.")
+            self.show_tab("regions")
+            return
         if not self._store_key():
             return
         contents = [self.videos.item(i).text().strip() for i in range(self.videos.count())]
@@ -401,7 +601,6 @@ class SettingsDialog(QDialog):
                 rules.append(GenreRule(genres=genres, content=self.rules.cellWidget(r, 1).currentText()))
         self.cfg.genre_rules = rules
         self.cfg.fallback_content = self.fallback.currentText()
-        self.cfg.region = self.region.text().strip() or self.cfg.region
         self.cfg.lead_minutes = self.lead.value()
         self.cfg.all_day_enabled = self.all_day.isChecked()
         self.cfg.first_run_done = True

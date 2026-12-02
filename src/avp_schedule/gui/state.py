@@ -7,7 +7,7 @@ from datetime import date
 from pathlib import Path
 
 from ..api.client import ApiCinemaClient, Quota, get_api_key
-from ..config.settings import AppConfig, FilmCatalog, cache_dir
+from ..config.settings import AppConfig, FilmCatalog, RegionConfig, cache_dir
 from ..domain.models import WeekPlan
 
 
@@ -26,9 +26,13 @@ class AppState:
         return cls(AppConfig.load(), FilmCatalog.load())
 
     @property
+    def region(self) -> RegionConfig:
+        """Région sélectionnée : son classeur et sa liste de cinémas."""
+        return self.config.current()
+
+    @property
     def workbook(self) -> Path | None:
-        p = self.config.last_workbook
-        return Path(p) if p else None
+        return self.region.workbook_path
 
     def save(self) -> None:
         self.config.save()

@@ -249,7 +249,7 @@ class PreviewPage(Page):
 
     # -- modifications --
     def _lead_changed(self, v: int) -> None:
-        service.recompute(self.state.plan, self.state.config, lead_minutes=v)
+        service.recompute(self.state.plan, self.state.config, self.state.region, lead_minutes=v)
         self.lead_note.setText("Horaires recalculés (les corrections d'horaires faites à la main sont annulées).")
         self.fill()
 

@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import service
+from ..config.settings import COUNTRIES
 from ..domain.models import FilmInfo
 from ..domain.week import french_label, week_start_for
 from ..excel import reader
@@ -49,6 +50,7 @@ log = logging.getLogger(__name__)
 class HomePage(Page):
     start_week = Signal(object)  # date du mercredi
     open_settings = Signal()
+    manage_regions = Signal()
 
     def __init__(self, state: AppState):
         super().__init__(
@@ -59,6 +61,20 @@ class HomePage(Page):
         )
         self.state = state
         lay = self.layout_
+
+        region_row = QHBoxLayout()
+        region_row.addWidget(QLabel("<b>Région :</b>"))
+        self.region_combo = QComboBox()
+        self.region_combo.setMinimumWidth(240)
+        self.region_combo.currentIndexChanged.connect(self._region_changed)
+        region_row.addWidget(self.region_combo)
+        manage = QPushButton("Gérer les régions…")
+        manage.clicked.connect(self.manage_regions.emit)
+        region_row.addWidget(manage)
+        self.region_info = QLabel()
+        self.region_info.setStyleSheet("color:gray")
+        region_row.addWidget(self.region_info, 1)
+        lay.addLayout(region_row)
 
         box = QFrame()
         box.setFrameShape(QFrame.StyledPanel)
@@ -104,7 +120,34 @@ class HomePage(Page):
     def on_enter(self) -> None:
         self.refresh()
 
+    def _fill_regions(self) -> None:
+        cfg = self.state.config
+        self.region_combo.blockSignals(True)
+        self.region_combo.clear()
+        for r in cfg.regions:
+            country = COUNTRIES.get(r.country, r.country)
+            label = r.name if r.name == country else f"{r.name}  ({country})"
+            self.region_combo.addItem(label, r.name)
+        self.region_combo.setCurrentIndex(max(0, cfg.regions.index(self.state.region)))
+        self.region_combo.blockSignals(False)
+        reg = self.state.region
+        n_wall = sum(c.has_wall for c in reg.cinemas)
+        n_linked = sum(bool(c.api_id) for c in reg.cinemas if c.has_wall)
+        n = len(reg.cinemas)
+        text = f"{n} cinéma{'s' if n > 1 else ''}, dont {n_wall} avec mur d'images"
+        if n_linked < n_wall:
+            text += f" — {n_wall - n_linked} à relier dans les Paramètres"
+        self.region_info.setText(text)
+
+    def _region_changed(self, idx: int) -> None:
+        name = self.region_combo.itemData(idx)
+        if name and name != self.state.config.current_region:
+            self.state.config.current_region = name
+            self.state.config.save()
+            self.refresh()
+
     def refresh(self) -> None:
+        self._fill_regions()
         wb = self.state.workbook
         if not wb or not wb.exists():
             self.file_label.setText("Aucun classeur choisi. Cliquez sur « Choisir un autre fichier… ».")
@@ -148,12 +191,13 @@ class HomePage(Page):
                                               "Classeurs Excel (*.xlsx)")
         if not path:
             return
-        self.state.config.last_workbook = path
+        region = self.state.region
+        region.workbook = path
         p = Path(path)
         try:
-            if not self.state.config.cinemas:
-                n = service.import_cinemas(p, self.state.config)
-                log.info("%d cinémas importés du classeur", n)
+            if not region.cinemas:
+                n = service.import_cinemas(p, region, self.state.config.contents)
+                log.info("%d cinémas importés du classeur pour %s", n, region.name)
             service.import_history(p, self.state.config, self.state.catalog)
         except Exception as e:  # noqa: BLE001
             show_error(self, e)
@@ -174,7 +218,7 @@ class HomePage(Page):
                                     "Cette semaine existe déjà dans le classeur. "
                                     "Choisissez une autre date.")
             return
-        if not any(c.api_id for c in self.state.config.cinemas if c.has_wall):
+        if not any(c.api_id for c in self.state.region.cinemas if c.has_wall):
             QMessageBox.information(self, "Paramètres à compléter",
                                     "Aucun cinéma n'est encore relié au service des séances. "
                                     "Ouvrez les Paramètres, onglet « Cinémas ».")
@@ -217,7 +261,7 @@ class FetchPage(Page):
 
     def start(self, week: date) -> None:
         self.state.week_start = week
-        self.week_label.setText(f"Semaine {french_label(week)}")
+        self.week_label.setText(f"{self.state.region.name} — semaine {french_label(week)}")
         self.list.clear()
         self.bar.setValue(0)
         self.next.setEnabled(False)
@@ -231,7 +275,8 @@ class FetchPage(Page):
 
         def job(progress):
             try:
-                plan = service.build_week_plan(self.state.config, self.state.catalog, week,
+                plan = service.build_week_plan(self.state.config, self.state.region,
+                                               self.state.catalog, week,
                                                service.api_fetcher(client), progress)
                 posters = _download_posters(plan.films.values())
                 return plan, posters, client.quota

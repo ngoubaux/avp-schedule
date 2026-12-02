@@ -85,11 +85,11 @@ def _fake_fetch(cc, week_start):
     return [ApiShowtime(datetime.fromisoformat(s["startsAt"]), "DOLBY", s["movie"], s["movieId"]) for s in raw]
 
 
-def test_build_week_plan_end_to_end(config, minimal_workbook):
+def test_build_week_plan_end_to_end(config, region, minimal_workbook):
     catalog = FilmCatalog()
     catalog.remember("tmdb:222", FilmEntry(sheet_title="Love & Laughs", content="Rom Com"))
     progress = []
-    plan = service.build_week_plan(config, catalog, WED, _fake_fetch,
+    plan = service.build_week_plan(config, region, catalog, WED, _fake_fetch,
                                    lambda i, n, name: progress.append((i, n)))
     assert progress[-1] == (4, 4)
     massy, rennes, wilson, palace = plan.cinemas
@@ -105,7 +105,7 @@ def test_build_week_plan_end_to_end(config, minimal_workbook):
     assert not b.is_new and b.sheet_title == "Love & Laughs" and b.content == "Rom Com"
 
     # Changer l'avance recalcule toutes les plages.
-    service.recompute(plan, config, lead_minutes=30)
+    service.recompute(plan, config, region, lead_minutes=30)
     assert massy.rows[0].slots[0].start == time(13, 30)
 
     service.save_week(plan, minimal_workbook, catalog)
@@ -128,7 +128,9 @@ def test_history_import_prefills_content(config, sample_path):
 def test_import_cinemas_and_next_week(sample_path):
     from avp_schedule.config.settings import AppConfig
 
-    cfg = AppConfig()
-    assert service.import_cinemas(sample_path, cfg) == 13
-    assert sum(not c.has_wall for c in cfg.cinemas) == 4
+    reg = AppConfig().current()
+    assert service.import_cinemas(sample_path, reg) == 13
+    assert sum(not c.has_wall for c in reg.cinemas) == 4
+    assert service.import_cinemas(sample_path, reg) == 0  # liste conservée d'une fois à l'autre
+    assert service.sheet_region_name(sample_path) == "France"
     assert service.next_week_start(sample_path) == date(2026, 12, 2)

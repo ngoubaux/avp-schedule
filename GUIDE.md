@@ -24,7 +24,7 @@ Il ne vous reste qu'à vérifier, puis à enregistrer.
 
 ## Premier lancement (une seule fois)
 
-1. Cliquez sur **Choisir un autre fichier…** et sélectionnez votre classeur
+1. Cliquez sur **Choisir un autre fichier…** et sélectionnez le classeur de votre région
    (ex. `AVP_Schedule_France.xlsx`). L'application y reprend automatiquement :
    - la liste des cinémas ;
    - la vidéo déjà utilisée pour chaque film.
@@ -39,12 +39,36 @@ Il ne vous reste qu'à vérifier, puis à enregistrer.
 
 ![Paramètres — cinémas](docs/images/6-parametres-cinemas.png)
 
+## Plusieurs régions ou pays
+
+Chaque **région** a son propre **classeur Excel** et sa propre **liste de cinémas**. Cette liste
+est reprise chaque semaine, dans le même ordre.
+
+- **Changer de région** : en haut de l'accueil, choisissez la région dans la liste **Région**.
+  L'application affiche alors son classeur et ses dernières semaines.
+- **Ajouter une région** :
+  1. Ouvrez **Gérer les régions…** (ou **Paramètres → Régions**), puis cliquez sur
+     **Ajouter une région…**.
+  2. Donnez-lui un nom ; il sera écrit en haut de chaque feuille.
+  3. Choisissez son pays : France, Allemagne, Royaume-Uni, États-Unis ou Australie.
+  4. Choisissez son classeur. Les cinémas de sa dernière feuille sont repris automatiquement ;
+     il ne reste qu'à les relier au service (onglet **Cinémas**).
+- **Modifier la liste des cinémas d'une région** : **Paramètres → Cinémas**, choisissez la région
+  en haut de l'onglet, puis ajoutez, retirez ou réordonnez les cinémas.
+- **Avance d'affichage** : une valeur générale (onglet **Général**), modifiable pour une région
+  (onglet **Régions**) ou pour un cinéma (onglet **Cinémas**).
+
+![Paramètres — régions](docs/images/7-parametres-regions.png)
+
+Les vidéos choisies pour un film sont partagées entre toutes les régions : un film validé en
+France est déjà proposé avec la même vidéo en Allemagne.
+
 ## La routine du mercredi, en 5 étapes
 
 ### 1. Accueil
 
-L'application propose la semaine qui suit la dernière feuille du classeur. Cliquez sur
-**Créer la semaine…**.
+Vérifiez la **région** en haut de l'écran. L'application propose la semaine qui suit la
+dernière feuille du classeur de cette région. Cliquez sur **Créer la semaine…**.
 
 ![Accueil](docs/images/1-accueil.png)
 

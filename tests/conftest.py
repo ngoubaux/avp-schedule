@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from openpyxl import Workbook
 
-from avp_schedule.config.settings import AppConfig, CinemaConfig
+from avp_schedule.config.settings import AppConfig, CinemaConfig, RegionConfig
 from avp_schedule.domain.models import CinemaPlan, WeekPlan
 from avp_schedule.domain.week import sheet_name
 
@@ -51,11 +51,16 @@ def minimal_workbook(tmp_path):
 @pytest.fixture
 def config():
     return AppConfig(
-        cinemas=[
+        regions=[RegionConfig(name="France", country="FR", cinemas=[
             CinemaConfig(name="Pathe Massy (Paris Suburb)", api_id="c1"),
             CinemaConfig(name="Pathé Rennes", api_id="c2"),
             CinemaConfig(name="Pathé Wilson", api_id=None),
             CinemaConfig(name="Pathe Palace", has_wall=False),
-        ],
+        ])],
         lead_minutes=15,
     )
+
+
+@pytest.fixture
+def region(config):
+    return config.current()

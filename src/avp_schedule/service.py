@@ -12,7 +12,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from .api.client import ApiCinemaClient, ApiError, ApiShowtime, film_key
-from .config.settings import AppConfig, CinemaConfig, FilmCatalog, FilmEntry
+from .config.settings import AppConfig, CinemaConfig, FilmCatalog, FilmEntry, RegionConfig
 from .domain.content import suggest_content, title_key
 from .domain.models import CinemaPlan, FilmInfo, Showtime, WeekPlan
 from .domain.segments import plan_cinema_rows
@@ -45,21 +45,29 @@ def import_history(wb_path: Path, config: AppConfig, catalog: FilmCatalog) -> in
     return len(hist)
 
 
-def import_cinemas(wb_path: Path, config: AppConfig) -> int:
-    """Pré-remplit la liste des cinémas à partir de la dernière feuille."""
+def import_cinemas(wb_path: Path, region: RegionConfig, contents: list[str] | None = None) -> int:
+    """Pré-remplit la liste des cinémas de la région à partir de la dernière feuille.
+
+    Les cinémas déjà connus sont conservés (avec leur liaison au service) ;
+    seuls les nouveaux sont ajoutés, dans l'ordre de la feuille.
+    """
     sheets = reader.week_sheets(reader.load(wb_path))
     if not sheets:
         return 0
-    parsed = reader.parse_sheet(sheets[0][1], config.contents)
-    known = {c.name for c in config.cinemas}
+    parsed = reader.parse_sheet(sheets[0][1], contents)
+    known = {c.name for c in region.cinemas}
     added = 0
     for c in parsed.cinemas:
         if c.name not in known:
-            config.cinemas.append(CinemaConfig(name=c.name, has_wall=c.has_wall))
+            region.cinemas.append(CinemaConfig(name=c.name, has_wall=c.has_wall))
             added += 1
-    if parsed.region:
-        config.region = parsed.region
     return added
+
+
+def sheet_region_name(wb_path: Path) -> str | None:
+    """Nom de région écrit en A3 de la dernière feuille, s'il existe."""
+    sheets = reader.week_sheets(reader.load(wb_path))
+    return reader.parse_sheet(sheets[0][1]).region if sheets else None
 
 
 def _film_info(movie: dict, key: str, config: AppConfig, catalog: FilmCatalog) -> FilmInfo:
@@ -101,14 +109,16 @@ def _film_info(movie: dict, key: str, config: AppConfig, catalog: FilmCatalog) -
 
 def build_week_plan(
     config: AppConfig,
+    region: RegionConfig,
     catalog: FilmCatalog,
     week_start: date,
     fetch: Fetcher,
     progress: Progress | None = None,
 ) -> WeekPlan:
-    plan = WeekPlan(config.region, week_start, lead_minutes=config.lead_minutes)
-    total = len(config.cinemas)
-    for i, cc in enumerate(config.cinemas):
+    """Planning d'une semaine pour les cinémas de la région, dans leur ordre."""
+    plan = WeekPlan(region.name, week_start, lead_minutes=config.lead_for(region))
+    total = len(region.cinemas)
+    for i, cc in enumerate(region.cinemas):
         if progress:
             progress(i, total, cc.name)
         cp = CinemaPlan(cc.name, has_wall=cc.has_wall)
@@ -131,14 +141,14 @@ def build_week_plan(
             if key not in plan.films:
                 plan.films[key] = _film_info(s.movie, key, config, catalog)
             cp.showtimes.append(Showtime(s.starts_at, key))
-        recompute_cinema(cp, plan, config)
+        recompute_cinema(cp, plan, config, region)
     if progress:
         progress(total, total, "")
     return plan
 
 
-def recompute_cinema(cp: CinemaPlan, plan: WeekPlan, config: AppConfig) -> None:
-    cc = next((c for c in config.cinemas if c.name == cp.name), None)
+def recompute_cinema(cp: CinemaPlan, plan: WeekPlan, config: AppConfig, region: RegionConfig) -> None:
+    cc = next((c for c in region.cinemas if c.name == cp.name), None)
     # Avance propre au cinéma si elle est définie, sinon celle de la semaine.
     lead = cc.lead_minutes if cc and cc.lead_minutes is not None else plan.lead_minutes
     cp.rows, cp.warnings = plan_cinema_rows(
@@ -150,13 +160,15 @@ def recompute_cinema(cp: CinemaPlan, plan: WeekPlan, config: AppConfig) -> None:
     )
 
 
-def recompute(plan: WeekPlan, config: AppConfig, lead_minutes: int | None = None) -> None:
+def recompute(
+    plan: WeekPlan, config: AppConfig, region: RegionConfig, lead_minutes: int | None = None
+) -> None:
     """Recalcule toutes les plages (ex. après changement de l'avance X)."""
     if lead_minutes is not None:
         plan.lead_minutes = lead_minutes
     for cp in plan.cinemas:
         if cp.has_wall and not cp.error:
-            recompute_cinema(cp, plan, config)
+            recompute_cinema(cp, plan, config, region)
 
 
 def api_fetcher(client: ApiCinemaClient, *, force: bool = False) -> Fetcher:

@@ -11,10 +11,11 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Any
 
 import yaml
 from platformdirs import user_cache_dir, user_config_dir, user_log_dir
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from ..domain.content import (
     DEFAULT_CONTENTS,
@@ -61,23 +62,86 @@ class GenreRule(BaseModel):
     content: str
 
 
+# Pays couverts par l'API Cinéma.
+COUNTRIES = {
+    "FR": "France",
+    "DE": "Allemagne",
+    "GB": "Royaume-Uni",
+    "US": "États-Unis",
+    "AU": "Australie",
+}
+
+
+class RegionConfig(BaseModel):
+    """Une région = un classeur Excel + sa liste de cinémas, reprise chaque semaine."""
+
+    name: str  # écrit en A3 de chaque feuille (ex. « France »)
+    country: str = "FR"  # pays des cinémas, pour le service des séances
+    workbook: str | None = None  # chemin du classeur de la région
+    cinemas: list[CinemaConfig] = Field(default_factory=list)
+    lead_minutes: int | None = None  # surcharge de l'avance par défaut
+
+    @property
+    def workbook_path(self) -> Path | None:
+        return Path(self.workbook) if self.workbook else None
+
+
 class AppConfig(BaseModel):
-    region: str = "France"
-    country: str = "FR"
+    regions: list[RegionConfig] = Field(default_factory=lambda: [RegionConfig(name="France")])
+    current_region: str | None = None
     lead_minutes: int = 15
     all_day_enabled: bool = False
     day_cutoff_hour: int = 4
-    cinemas: list[CinemaConfig] = Field(default_factory=list)
     contents: list[str] = Field(default_factory=lambda: list(DEFAULT_CONTENTS))
     genre_rules: list[GenreRule] = Field(
         default_factory=lambda: [GenreRule(genres=g, content=c) for g, c in DEFAULT_GENRE_RULES]
     )
     fallback_content: str = DEFAULT_FALLBACK_CONTENT
-    last_workbook: str | None = None
     first_run_done: bool = False
 
-    def lead_for(self, cinema: CinemaConfig) -> int:
-        return cinema.lead_minutes if cinema.lead_minutes is not None else self.lead_minutes
+    @model_validator(mode="before")
+    @classmethod
+    def _migrate_single_region(cls, data: Any) -> Any:
+        """Ancien format (une seule région à la racine) → liste de régions."""
+        if not isinstance(data, dict) or "regions" in data:
+            return data
+        if not any(k in data for k in ("cinemas", "region", "country", "last_workbook")):
+            return data
+        data = dict(data)
+        region = {
+            "name": data.pop("region", None) or "France",
+            "country": data.pop("country", None) or "FR",
+            "workbook": data.pop("last_workbook", None),
+            "cinemas": data.pop("cinemas", None) or [],
+        }
+        data["regions"] = [region]
+        data["current_region"] = region["name"]
+        return data
+
+    # -- régions --
+    def current(self) -> RegionConfig:
+        """La région sélectionnée (créée au besoin)."""
+        if not self.regions:
+            self.regions.append(RegionConfig(name="France"))
+        return self.get_region(self.current_region) or self.regions[0]
+
+    def get_region(self, name: str | None) -> RegionConfig | None:
+        return next((r for r in self.regions if r.name == name), None)
+
+    def add_region(self, name: str, country: str = "FR") -> RegionConfig:
+        if self.get_region(name):
+            raise ValueError(f"La région « {name} » existe déjà.")
+        r = RegionConfig(name=name, country=country)
+        self.regions.append(r)
+        return r
+
+    def lead_for(self, region: RegionConfig, cinema: CinemaConfig | None = None) -> int:
+        """Avance : celle du cinéma, sinon celle de la région, sinon la valeur générale."""
+        if cinema is not None and cinema.lead_minutes is not None:
+            return cinema.lead_minutes
+        if region.lead_minutes is not None:
+            return region.lead_minutes
+        return self.lead_minutes
 
     def rules_tuples(self) -> list[tuple[list[str], str]]:
         return [(r.genres, r.content) for r in self.genre_rules]

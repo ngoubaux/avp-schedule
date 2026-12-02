@@ -45,6 +45,7 @@ class MainWindow(QMainWindow):
 
         self.home.start_week.connect(self._start)
         self.home.open_settings.connect(self.open_settings)
+        self.home.manage_regions.connect(lambda: self.open_settings(tab="regions"))
         self.fetch.cancelled.connect(lambda: self.go(self.home))
         self.fetch.finished.connect(lambda: self.go(self.films))
         self.films.back.connect(lambda: self.go(self.home))
@@ -66,8 +67,10 @@ class MainWindow(QMainWindow):
         self.go(self.done)
         self.done.show_result(sheet, summary)
 
-    def open_settings(self) -> None:
+    def open_settings(self, tab: str | None = None) -> None:
         dlg = SettingsDialog(self, self.state, first_run=not self.state.config.first_run_done)
+        if tab:
+            dlg.show_tab(tab)
         if dlg.exec():
             self.home.refresh()
 

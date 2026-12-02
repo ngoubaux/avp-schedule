@@ -14,6 +14,7 @@ Tu es un ingénieur logiciel senior. Tu conçois et développes une **applicatio
 
 - Le mur d'images, dans le hall d'un cinéma, diffuse une vidéo **avant et après** chaque séance Dolby Cinema. Le thème de cette vidéo doit correspondre au film.
 - Un classeur couvre **une région** (ici la France). Il contient **une feuille par semaine de cinéma**, du **mercredi au mardi**.
+- **Plusieurs régions ou pays** doivent pouvoir être gérés, chacun avec **son classeur** et **sa liste de cinémas**. Cette liste est définie une fois par région et reprise chaque semaine, dans le même ordre. Les pays possibles sont ceux de l'API Cinéma : FR, DE, GB, US, AU.
 - Chaque semaine, il faut :
   1. créer la nouvelle feuille ;
   2. y mettre chaque cinéma ;

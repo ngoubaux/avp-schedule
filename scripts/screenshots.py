@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from avp_schedule import service  # noqa: E402
 from avp_schedule.api.client import ApiShowtime, Quota  # noqa: E402
-from avp_schedule.config.settings import AppConfig, FilmCatalog  # noqa: E402
+from avp_schedule.config.settings import AppConfig, CinemaConfig, FilmCatalog  # noqa: E402
 from avp_schedule.gui import pages  # noqa: E402
 from avp_schedule.gui.app import MainWindow  # noqa: E402
 from avp_schedule.gui.state import AppState  # noqa: E402
@@ -87,9 +87,13 @@ def main(src: str | None, out: str) -> None:
         shutil.copy(src, wb)
     else:
         synthetic_workbook(wb)
-    cfg = AppConfig(first_run_done=True, last_workbook=str(wb), lead_minutes=15)
-    service.import_cinemas(wb, cfg)
-    for i, c in enumerate(cfg.cinemas):
+    cfg = AppConfig(first_run_done=True, lead_minutes=15)
+    reg = cfg.current()
+    reg.workbook = str(wb)
+    service.import_cinemas(wb, reg)
+    other = cfg.add_region("Deutschland", "DE")
+    other.cinemas = [CinemaConfig(name="Kino Beispiel (Berlin)", api_id="c1")]
+    for i, c in enumerate(reg.cinemas):
         if c.has_wall and "Océan" not in c.name:
             c.api_id, c.api_label = f"c{i % 10}", c.name
     cat = FilmCatalog()
@@ -127,10 +131,12 @@ def main(src: str | None, out: str) -> None:
         app.processEvents()
     shot("5-enregistrement")
     from avp_schedule.gui.settings_dialog import SettingsDialog
-    dlg = SettingsDialog(win, state); dlg.resize(820, 560); dlg.tabs.setCurrentIndex(1); dlg.show()
-    for _ in range(20):
-        app.processEvents()
-    dlg.grab().save(str(out_dir / "6-parametres-cinemas.png"))
+    dlg = SettingsDialog(win, state); dlg.resize(820, 560); dlg.show()
+    for tab, name in (("cinemas", "6-parametres-cinemas"), ("regions", "7-parametres-regions")):
+        dlg.show_tab(tab)
+        for _ in range(20):
+            app.processEvents()
+        dlg.grab().save(str(out_dir / f"{name}.png"))
     print("result workbook:", wb)
 
 

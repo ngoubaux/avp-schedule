@@ -7,7 +7,7 @@ import pytest
 pytest.importorskip("PySide6")
 
 from avp_schedule.api.client import ApiShowtime, Quota  # noqa: E402
-from avp_schedule.config.settings import AppConfig, CinemaConfig, FilmCatalog  # noqa: E402
+from avp_schedule.config.settings import AppConfig, CinemaConfig, FilmCatalog, RegionConfig  # noqa: E402
 from avp_schedule.excel import reader  # noqa: E402
 from avp_schedule.gui import pages  # noqa: E402
 from avp_schedule.gui.app import MainWindow  # noqa: E402
@@ -37,9 +37,13 @@ class FakeClient:
 
 @pytest.fixture
 def window(qtbot, minimal_workbook, monkeypatch):
-    cfg = AppConfig(first_run_done=True, last_workbook=str(minimal_workbook), lead_minutes=15,
-                    cinemas=[CinemaConfig(name="Cinéma Test", api_id="c1"),
-                             CinemaConfig(name="Sans Mur", has_wall=False)])
+    cfg = AppConfig(first_run_done=True, lead_minutes=15, regions=[
+        RegionConfig(name="France", workbook=str(minimal_workbook),
+                     cinemas=[CinemaConfig(name="Cinéma Test", api_id="c1"),
+                              CinemaConfig(name="Sans Mur", has_wall=False)]),
+        RegionConfig(name="Deutschland", country="DE",
+                     cinemas=[CinemaConfig(name="Kino Berlin", api_id="d1")]),
+    ])
     state = AppState(cfg, FilmCatalog())
     monkeypatch.setattr(AppState, "client", lambda self: FakeClient())
     monkeypatch.setattr(pages, "_download_posters", lambda films: {})
@@ -92,3 +96,32 @@ def test_home_without_workbook(qtbot):
     win = MainWindow(state)
     qtbot.addWidget(win)
     assert not win.home.create_btn.isEnabled()
+
+
+def test_region_switch_on_home(qtbot, window):
+    w = window
+    assert w.home.region_combo.count() == 2
+    w.home.region_combo.setCurrentIndex(1)
+    assert w.state.region.name == "Deutschland"
+    # La région allemande n'a pas encore de classeur : on ne peut pas créer la semaine.
+    assert not w.home.create_btn.isEnabled()
+    assert "1 cinéma," in w.home.region_info.text()
+    w.home.region_combo.setCurrentIndex(0)
+    assert w.state.region.name == "France" and w.home.create_btn.isEnabled()
+
+
+def test_settings_regions_and_cinemas_per_region(qtbot, window):
+    from avp_schedule.gui.settings_dialog import SettingsDialog
+
+    dlg = SettingsDialog(window, window.state)
+    qtbot.addWidget(dlg)
+    assert dlg.reg.rowCount() == 2
+    assert dlg.cin.rowCount() == 2  # cinémas de la région courante (France)
+    dlg.cin_region.setCurrentText("Deutschland")
+    assert dlg.cin.rowCount() == 1 and dlg.cin.item(0, 0).text() == "Kino Berlin"
+    # Renommer une région depuis le tableau.
+    dlg.reg.item(1, 0).setText("Allemagne")
+    assert dlg.cfg.get_region("Allemagne") is not None
+    assert dlg.cin_region.currentText() == "Allemagne"
+    dlg.accept()
+    assert window.state.config.get_region("Allemagne").country == "DE"

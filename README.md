@@ -14,11 +14,25 @@ src/avp_schedule/
   domain/     règle des plages, disposition des lignes, choix de la vidéo (pur Python, testé)
   excel/      lecture des feuilles existantes, écriture d'une nouvelle feuille au même format
   api/        client API Cinéma : une recherche par cinéma et par semaine, filtre DOLBY, cache, quota
-  config/     config.yaml + films.yaml dans le dossier applicatif du système (platformdirs)
+  config/     config.yaml (régions → classeur, pays, cinémas) + films.yaml, dans le dossier
+              applicatif du système (platformdirs)
   service.py  orchestration commune à l'interface et à la CLI
   gui/        interface PySide6 (accueil → séances → films → aperçu → enregistrement, paramètres)
   cli.py      ligne de commande de support (new-week --dry-run, check, import)
 ```
+
+### Régions
+
+Une région (`RegionConfig`) regroupe :
+- un nom, écrit en A3 ;
+- un pays (`FR`, `DE`, `GB`, `US` ou `AU`), utilisé pour la recherche de cinémas dans l'API ;
+- un classeur ;
+- une liste ordonnée de cinémas, reprise chaque semaine ;
+- une avance d'affichage facultative.
+
+L'avance appliquée est celle du cinéma, sinon celle de la région, sinon la valeur générale. Le
+catalogue des films validés est commun à toutes les régions. Une ancienne `config.yaml` à une
+seule région est migrée automatiquement.
 
 ### Règle métier
 
@@ -79,11 +93,15 @@ QT_QPA_PLATFORM=offscreen .venv/bin/python scripts/screenshots.py docs/images
 Ligne de commande de support :
 
 ```bash
-.venv/bin/avp-schedule-cli import chemin/AVP.xlsx
+.venv/bin/avp-schedule-cli import chemin/AVP_France.xlsx --region France --country FR
 ```
 
 ```bash
-.venv/bin/avp-schedule-cli new-week chemin/AVP.xlsx --dry-run
+.venv/bin/avp-schedule-cli regions
+```
+
+```bash
+.venv/bin/avp-schedule-cli new-week --region France --dry-run
 ```
 
 ```bash

@@ -9,11 +9,21 @@ import typer
 
 from . import service
 from .api.client import get_api_key
-from .config.settings import AppConfig, FilmCatalog, cache_dir, config_dir
+from .config.settings import COUNTRIES, AppConfig, FilmCatalog, RegionConfig, cache_dir, config_dir
 from .domain.week import sheet_name, week_start_for
 from .excel import reader
 
 app = typer.Typer(add_completion=False, help="AVP Schedule — outils de support")
+
+
+def _region(cfg: AppConfig, name: str | None) -> RegionConfig:
+    if name is None:
+        return cfg.current()
+    reg = cfg.get_region(name)
+    if reg is None:
+        raise typer.BadParameter(f"région inconnue : {name} (connues : "
+                                 f"{', '.join(r.name for r in cfg.regions)})")
+    return reg
 
 
 def _week(d: str | None, wb: Path) -> date:
@@ -22,7 +32,8 @@ def _week(d: str | None, wb: Path) -> date:
 
 @app.command("new-week")
 def new_week(
-    workbook: Path,
+    region: str = typer.Option(None, help="Nom de la région (par défaut : la région courante)"),
+    workbook: Path = typer.Option(None, help="Classeur (par défaut : celui de la région)"),
     week: str = typer.Option(None, help="Une date de la semaine (AAAA-MM-JJ)"),
     lead_minutes: int = typer.Option(None, help="Avance d'affichage X (minutes)"),
     dry_run: bool = typer.Option(False, "--dry-run", help="Calcule sans écrire"),
@@ -31,12 +42,16 @@ def new_week(
     from .api.client import ApiCinemaClient
 
     cfg, cat = AppConfig.load(), FilmCatalog.load()
+    reg = _region(cfg, region)
+    workbook = workbook or reg.workbook_path
+    if workbook is None:
+        raise typer.BadParameter(f"aucun classeur pour la région {reg.name}")
     start = _week(week, workbook)
     client = ApiCinemaClient(get_api_key(), cache_dir=cache_dir())
-    plan = service.build_week_plan(cfg, cat, start, service.api_fetcher(client),
+    plan = service.build_week_plan(cfg, reg, cat, start, service.api_fetcher(client),
                                    lambda i, n, name: name and typer.echo(f"  {name}…"))
     if lead_minutes is not None:
-        service.recompute(plan, cfg, lead_minutes)
+        service.recompute(plan, cfg, reg, lead_minutes)
     for c in plan.cinemas:
         typer.echo(f"{c.name}: {c.status} ({len(c.rows)} lignes)")
     for w in plan.warnings:
@@ -53,6 +68,18 @@ def new_week(
 
 
 @app.command()
+def regions():
+    """Liste les régions, leur classeur et leurs cinémas."""
+    cfg = AppConfig.load()
+    for r in cfg.regions:
+        mark = "*" if r is cfg.current() else " "
+        typer.echo(f"{mark} {r.name} ({r.country}) — {r.workbook or 'aucun classeur'}")
+        for c in r.cinemas:
+            state = "NO AVP" if not c.has_wall else ("relié" if c.api_id else "NON RELIÉ")
+            typer.echo(f"     - {c.name} [{state}]")
+
+
+@app.command()
 def check(workbook: Path):
     """Signale les saisies non canoniques des feuilles existantes."""
     cfg = AppConfig.load()
@@ -66,12 +93,18 @@ def check(workbook: Path):
 
 
 @app.command("import")
-def import_(workbook: Path):
-    """Importe cinémas et historique film → vidéo depuis un classeur."""
+def import_(
+    workbook: Path,
+    region: str = typer.Option(..., help="Nom de la région (créée si besoin)"),
+    country: str = typer.Option("FR", help=f"Pays : {', '.join(COUNTRIES)}"),
+):
+    """Associe un classeur à une région et importe ses cinémas et son historique."""
     cfg, cat = AppConfig.load(), FilmCatalog.load()
-    added = service.import_cinemas(workbook, cfg)
+    reg = cfg.get_region(region) or cfg.add_region(region, country.upper())
+    reg.workbook = str(workbook)
+    added = service.import_cinemas(workbook, reg, cfg.contents)
     films = service.import_history(workbook, cfg, cat)
-    cfg.last_workbook = str(workbook)
+    cfg.current_region = reg.name
     cfg.save()
     cat.save()
     typer.echo(f"{added} cinéma(s) ajouté(s), {films} film(s) dans l'historique. "
