@@ -1,0 +1,5 @@
+[console_scripts]
+avp-schedule-cli = avp_schedule.cli:app
+
+[gui_scripts]
+avp-schedule = avp_schedule.gui.app:main

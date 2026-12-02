@@ -1,0 +1,14 @@
+openpyxl>=3.1
+httpx>=0.27
+pydantic>=2.7
+pyyaml>=6
+keyring>=25
+platformdirs>=4
+PySide6>=6.7
+typer>=0.12
+
+[dev]
+pytest>=8
+pytest-qt>=4.4
+respx>=0.21
+pyinstaller>=6.6
