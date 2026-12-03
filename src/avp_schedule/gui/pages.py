@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .. import __version__, service
+from .. import __version__, net, service
 from ..api.client import REQUESTS_PER_CINEMA_FREE
 from ..config.settings import COUNTRIES
 from ..domain.models import FilmInfo
@@ -434,7 +434,7 @@ def _open_item_url(item: QListWidgetItem) -> None:
 def _download_posters(films, timeout: float = 6.0) -> dict[str, bytes]:
     """Affiches des films (au mieux : une absence n'empêche rien)."""
     out: dict[str, bytes] = {}
-    with httpx.Client(timeout=timeout, follow_redirects=True) as http:
+    with net.client(timeout=timeout, follow_redirects=True) as http:
         for f in films:
             if not f.poster_url:
                 continue

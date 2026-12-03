@@ -22,6 +22,8 @@ from typing import Any
 
 import httpx
 
+from .. import net
+
 BASE_URL = "https://api.api-cinema.com"
 KEYRING_SERVICE = "AVP Schedule"
 KEYRING_USER = "api-cinema"
@@ -134,7 +136,7 @@ class ApiCinemaClient:
         self.pro: bool | None = None  # filtres Pro disponibles ? (découvert au premier appel)
         # Séances Dolby écartées car dans une salle non retenue : {cinéma: {salle: nombre}}.
         self.ignored_rooms: dict[str, dict[str, int]] = {}
-        self._http = httpx.Client(
+        self._http = net.client(
             base_url=base_url,
             headers={"Authorization": f"Bearer {api_key}", "Accept": "application/json"},
             timeout=timeout,
@@ -155,6 +157,8 @@ class ApiCinemaClient:
                 detail=repr(e),
             ) from e
         except httpx.TransportError as e:
+            if net.is_certificate_error(e):
+                raise ApiError(net.CERTIFICATE_MESSAGE, detail=repr(e), retryable=False) from e
             raise ApiError(
                 "Pas de connexion Internet. Vérifiez le Wi-Fi ou le câble réseau, puis réessayez.",
                 detail=repr(e),

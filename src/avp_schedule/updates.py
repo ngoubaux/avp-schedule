@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 import httpx
 
-from . import __version__
+from . import __version__, net
 
 REPO = "ngoubaux/avp-schedule"
 LATEST_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
@@ -61,7 +61,7 @@ def check_for_update(
     if os.environ.get(ENV_DISABLE):
         return None
     try:
-        with httpx.Client(timeout=timeout, transport=transport, follow_redirects=True,
+        with net.client(timeout=timeout, transport=transport, follow_redirects=True,
                           headers={"Accept": "application/vnd.github+json",
                                    "User-Agent": f"AVP-Schedule/{current}"}) as http:
             resp = http.get(LATEST_URL)

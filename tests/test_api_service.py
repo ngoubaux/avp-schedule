@@ -282,3 +282,29 @@ def test_service_reports_rooms_ignored_by_the_client(config, region):
     fetch.ignored = {massy.name: {"Salle 3 Dolby Vision": 5}}
     plan = service.build_week_plan(config, region, FilmCatalog(), WED, fetch)
     assert any("5 séance(s) Dolby ignorée(s) en « Salle 3 Dolby Vision »" in w for w in plan.cinemas[0].warnings)
+
+
+def test_certificate_error_gets_a_clear_message():
+    """Proxy d'entreprise : message explicite, pas « Pas de connexion Internet »."""
+    def handler(req):
+        raise httpx.ConnectError("[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: "
+                                 "unable to get local issuer certificate (_ssl.c:1010)")
+
+    with pytest.raises(ApiError) as e:
+        make_client(handler).check_key()
+    assert "certificat" in e.value.message and "Internet" not in e.value.message
+    assert not e.value.retryable
+
+
+def test_https_uses_the_system_certificate_store():
+    import ssl
+
+    from avp_schedule import net
+
+    ctx = net.ssl_context()
+    assert isinstance(ctx, ssl.SSLContext) and type(ctx).__module__.startswith("truststore")
+    assert net.is_certificate_error(ssl.SSLCertVerificationError("x"))
+    wrapped = httpx.ConnectError("boom")
+    wrapped.__cause__ = ssl.SSLCertVerificationError("CERTIFICATE_VERIFY_FAILED")
+    assert net.is_certificate_error(wrapped)
+    assert not net.is_certificate_error(httpx.ConnectError("Name or service not known"))

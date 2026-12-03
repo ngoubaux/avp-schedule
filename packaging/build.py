@@ -24,6 +24,8 @@ args = [
     "--add-data", f"{ROOT / 'src' / 'avp_schedule' / 'resources'}{os.pathsep}avp_schedule/resources",
     # Trousseaux du système pour la clé d'API.
     "--collect-submodules", "keyring.backends",
+    # Certificats du système (Windows, macOS), indispensables derrière un proxy d'entreprise.
+    "--hidden-import", "truststore",
     "--copy-metadata", "keyring",
     # Modules Qt inutiles : exécutable plus léger.
     *[a for m in ("QtWebEngineCore", "QtWebEngineWidgets", "QtQuick", "QtQml", "Qt3DCore",
