@@ -16,6 +16,7 @@ from collections import defaultdict
 from datetime import date, datetime, time, timedelta  # noqa: F401
 
 from .models import Row, Segment, Showtime
+from ..i18n import tr
 
 MIDNIGHT = time(0, 0)
 
@@ -61,9 +62,7 @@ def compute_day_segments(
         end = _minus(blocks[i + 1].starts_at, lead, day) if i + 1 < len(blocks) else None
         if end is not None and end <= start:
             warnings.append(
-                f"{day:%d/%m} : deux séances très rapprochées "
-                f"({s.starts_at:%H:%M} et {blocks[i + 1].starts_at:%H:%M}), "
-                "une plage a été supprimée"
+                tr("{day:%d/%m} : deux séances très rapprochées ({starts_at:%H:%M} et {starts_at2:%H:%M}), une plage a été supprimée", day=day, starts_at=s.starts_at, starts_at2=blocks[i + 1].starts_at)
             )
             continue
         segments.append(Segment(s.film_key, start.time(), end.time() if end else None))

@@ -15,6 +15,7 @@ import ssl
 from functools import lru_cache
 
 import httpx
+from .i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -87,10 +88,7 @@ def is_proxy_block_page(resp: httpx.Response) -> bool:
 
 def proxy_block_message(resp: httpx.Response, host: str = "api.api-cinema.com") -> str:
     who = proxy_name(resp)
-    by = f"le filtre de sécurité de l'entreprise ({who})" if who else "le filtre de sécurité du réseau"
+    by = tr("le filtre de sécurité de l'entreprise ({who})", who=who) if who else tr("le filtre de sécurité du réseau")
     return (
-        f"L'accès au service des séances est bloqué par {by}, pas par le service lui-même : "
-        f"votre clé n'est pas en cause. Demandez au support informatique d'autoriser le site "
-        f"« {host} » (et « api-cinema.com »). En attendant, l'application fonctionne depuis un autre "
-        "réseau (domicile, partage de connexion)."
+        tr("L'accès au service des séances est bloqué par {by}, pas par le service lui-même : votre clé n'est pas en cause. Demandez au support informatique d'autoriser le site « {host} » (et « api-cinema.com »). En attendant, l'application fonctionne depuis un autre réseau (domicile, partage de connexion).", by=by, host=host)
     )

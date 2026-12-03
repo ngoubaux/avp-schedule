@@ -17,6 +17,10 @@ src/avp_schedule/
   config/     config.yaml (régions → classeur, pays, cinémas) + films.yaml, dans le dossier
               applicatif du système (platformdirs)
   service.py  orchestration commune à l'interface et à la CLI
+  i18n.py     interface en français ou en anglais : tr("texte français", champ=…) et dictionnaire
+              i18n_en.py (tests/test_i18n.py vérifie qu'aucun texte n'est oublié). Le classeur
+              et le PDF restent en anglais.
+  posters.py  affiches des films, en cache disque
   net.py      connexions HTTPS vérifiées avec le magasin de certificats du système (truststore),
               indispensable derrière un proxy d'entreprise
   gui/        interface PySide6 (accueil → séances → films → aperçu → enregistrement, paramètres,

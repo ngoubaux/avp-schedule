@@ -30,10 +30,10 @@ class Block:
     def to_check(self) -> bool:
         return not self.content or self.content == TO_CHECK
 
-    def label_time(self) -> str:
+    def label_time(self, english: bool = False) -> str:
         if self.all_day:
-            return "toute la journée"
-        end = "fin de journée" if self.open_end else _fmt(self.end)
+            return "all day" if english else "toute la journée"
+        end = ("end of day" if english else "fin de journée") if self.open_end else _fmt(self.end)
         return f"{_fmt(self.start)} → {end}"
 
 

@@ -69,3 +69,29 @@ def french_label(start: date) -> str:
         f"du {d1} {start.day} {months[start.month - 1]} "
         f"au {d2} {end.day} {months[end.month - 1]} {end.year}"
     )
+
+
+EN_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+EN_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August",
+             "September", "October", "November", "December"]
+
+
+def english_date(d: date) -> str:
+    """« Wednesday 2 December 2026 » (indépendant de la langue du système)."""
+    return f"{EN_DAYS[d.weekday()]} {d.day} {EN_MONTHS[d.month - 1]} {d.year}"
+
+
+def english_label(start: date) -> str:
+    """« Wednesday 2 – Tuesday 8 December 2026 » (PDF à partager, en anglais)."""
+    end = start + timedelta(days=6)
+    d1, d2 = EN_DAYS[start.weekday()], EN_DAYS[end.weekday()]
+    if start.month == end.month:
+        return f"{d1} {start.day} – {d2} {end.day} {EN_MONTHS[end.month - 1]} {end.year}"
+    return f"{d1} {start.day} {EN_MONTHS[start.month - 1]} – {d2} {end.day} {EN_MONTHS[end.month - 1]} {end.year}"
+
+
+def week_label(start: date) -> str:
+    """Libellé de la semaine dans la langue de l'interface."""
+    from ..i18n import is_english
+
+    return english_label(start) if is_english() else french_label(start)

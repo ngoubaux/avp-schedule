@@ -69,6 +69,9 @@ class FilmInfo:
     synopsis: str | None = None
     poster_url: str | None = None
     tmdb_id: int | None = None
+    director: str | None = None
+    synopsis_en: str | None = None  # version anglaise (fiche du même film côté US / UK)
+    title_en: str | None = None
 
 
 @dataclass

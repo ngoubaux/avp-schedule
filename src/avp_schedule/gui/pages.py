@@ -7,7 +7,6 @@ import shutil
 from datetime import date, timedelta
 from pathlib import Path
 
-import httpx
 from PySide6.QtCore import QDate, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QPixmap
 from PySide6.QtWidgets import (
@@ -35,10 +34,11 @@ from .. import __version__, net, service
 from ..api.client import REQUESTS_PER_CINEMA_FREE
 from ..config.settings import COUNTRIES
 from ..domain.models import FilmInfo
-from ..domain.week import french_label, week_start_for
+from ..domain.week import week_label, week_start_for
 from ..excel import reader
 from .common import Page, primary_button, run_task, show_error
 from .state import AppState
+from ..i18n import is_english, tr
 
 log = logging.getLogger(__name__)
 
@@ -57,9 +57,7 @@ class HomePage(Page):
     def __init__(self, state: AppState):
         super().__init__(
             "AVP Schedule",
-            "Cet écran prépare la feuille de la semaine à envoyer au programmateur du mur "
-            "d'images. Choisissez le classeur, vérifiez la semaine proposée, puis cliquez sur "
-            "« Créer la semaine ».",
+            tr("Cet écran prépare la feuille de la semaine à envoyer au programmateur du mur d'images. Choisissez le classeur, vérifiez la semaine proposée, puis cliquez sur « Créer la semaine »."),
         )
         self.state = state
         lay = self.layout_
@@ -73,13 +71,13 @@ class HomePage(Page):
         self.update_label = QLabel()
         self.update_label.setWordWrap(True)
         ub.addWidget(self.update_label, 1)
-        self.update_dl = QPushButton("Télécharger")
+        self.update_dl = QPushButton(tr("Télécharger"))
         self.update_dl.clicked.connect(self._download_update)
         ub.addWidget(self.update_dl)
-        later = QPushButton("Plus tard")
+        later = QPushButton(tr("Plus tard"))
         later.clicked.connect(self.update_banner.hide)
         ub.addWidget(later)
-        skip = QPushButton("Ignorer cette version")
+        skip = QPushButton(tr("Ignorer cette version"))
         skip.clicked.connect(self._skip_update)
         ub.addWidget(skip)
         self.update_banner.hide()
@@ -87,12 +85,12 @@ class HomePage(Page):
         lay.addWidget(self.update_banner)
 
         region_row = QHBoxLayout()
-        region_row.addWidget(QLabel("<b>Région :</b>"))
+        region_row.addWidget(QLabel(tr("<b>Région :</b>")))
         self.region_combo = QComboBox()
         self.region_combo.setMinimumWidth(240)
         self.region_combo.currentIndexChanged.connect(self._region_changed)
         region_row.addWidget(self.region_combo)
-        manage = QPushButton("Gérer les régions…")
+        manage = QPushButton(tr("Gérer les régions…"))
         manage.clicked.connect(self.manage_regions.emit)
         region_row.addWidget(manage)
         self.region_info = QLabel()
@@ -103,21 +101,21 @@ class HomePage(Page):
         box = QFrame()
         box.setFrameShape(QFrame.StyledPanel)
         form = QGridLayout(box)
-        form.addWidget(QLabel("<b>Classeur Excel</b>"), 0, 0)
-        self.file_label = QLabel("Aucun classeur choisi")
+        form.addWidget(QLabel(tr("<b>Classeur Excel</b>")), 0, 0)
+        self.file_label = QLabel(tr("Aucun classeur choisi"))
         self.file_label.setWordWrap(True)
         form.addWidget(self.file_label, 0, 1)
-        choose = QPushButton("Choisir un autre fichier…")
+        choose = QPushButton(tr("Choisir un autre fichier…"))
         choose.clicked.connect(self.choose_file)
         form.addWidget(choose, 0, 2)
-        form.addWidget(QLabel("<b>Dernières semaines</b>"), 1, 0, Qt.AlignTop)
+        form.addWidget(QLabel(tr("<b>Dernières semaines</b>")), 1, 0, Qt.AlignTop)
         self.weeks_label = QLabel("—")
         form.addWidget(self.weeks_label, 1, 1, 1, 2)
         form.setColumnStretch(1, 1)
         lay.addWidget(box)
 
         week_row = QHBoxLayout()
-        week_row.addWidget(QLabel("Semaine à créer :"))
+        week_row.addWidget(QLabel(tr("Semaine à créer :")))
         self.date_edit = QDateEdit()
         self.date_edit.setCalendarPopup(True)
         self.date_edit.setDisplayFormat("dd/MM/yyyy")
@@ -127,12 +125,12 @@ class HomePage(Page):
         week_row.addWidget(self.week_label, 1)
         lay.addLayout(week_row)
 
-        self.create_btn = primary_button("Créer la semaine")
+        self.create_btn = primary_button(tr("Créer la semaine"))
         self.create_btn.clicked.connect(self._create)
         lay.addWidget(self.create_btn)
-        self.planning_btn = QPushButton("📅  Voir le planning des semaines")
+        self.planning_btn = QPushButton(tr("📅  Voir le planning des semaines"))
         self.planning_btn.setMinimumHeight(36)
-        self.planning_btn.setToolTip("Affiche ce que le mur diffuse, cinéma par cinéma, jour par jour")
+        self.planning_btn.setToolTip(tr("Affiche ce que le mur diffuse, cinéma par cinéma, jour par jour"))
         self.planning_btn.clicked.connect(self.show_planning.emit)
         lay.addWidget(self.planning_btn)
 
@@ -141,7 +139,7 @@ class HomePage(Page):
         self.quota_label = QLabel()
         self.quota_label.setStyleSheet("color: gray")
         bottom.addWidget(self.quota_label, 1)
-        settings = QPushButton("Paramètres")
+        settings = QPushButton(tr("Paramètres"))
         settings.clicked.connect(self.open_settings.emit)
         bottom.addWidget(settings)
         lay.addLayout(bottom)
@@ -155,9 +153,7 @@ class HomePage(Page):
             return
         self._update = info
         self.update_label.setText(
-            f"<b>Une nouvelle version d'AVP Schedule est disponible : {info.version}</b> "
-            f"(vous avez la {__version__}). Téléchargez-la, fermez l'application, puis remplacez "
-            "l'ancienne par la nouvelle : vos réglages sont conservés.")
+            tr("<b>Une nouvelle version d'AVP Schedule est disponible : {version}</b> (vous avez la {__version__}). Téléchargez-la, fermez l'application, puis remplacez l'ancienne par la nouvelle : vos réglages sont conservés.", version=info.version, __version__=__version__))
         self.update_banner.show()
 
     def _download_update(self) -> None:
@@ -177,7 +173,7 @@ class HomePage(Page):
         self.region_combo.blockSignals(True)
         self.region_combo.clear()
         for r in cfg.regions:
-            country = COUNTRIES.get(r.country, r.country)
+            country = tr(COUNTRIES.get(r.country, r.country))
             label = r.name if r.name == country else f"{r.name}  ({country})"
             self.region_combo.addItem(label, r.name)
         self.region_combo.setCurrentIndex(max(0, cfg.regions.index(self.state.region)))
@@ -186,9 +182,9 @@ class HomePage(Page):
         walls = [c for c in reg.cinemas if c.has_wall]
         n_auto = sum(c.is_auto for c in walls)
         n = len(reg.cinemas)
-        text = f"{n} cinéma{'s' if n > 1 else ''} : {n_auto} calculé{'s' if n_auto > 1 else ''} automatiquement"
+        text = tr("{n} cinéma{v} : {n_auto} calculé{v2} automatiquement", n=n, v='s' if n > 1 else '', n_auto=n_auto, v2='s' if n_auto > 1 else '')
         if len(walls) - n_auto:
-            text += f", {len(walls) - n_auto} en saisie manuelle"
+            text += tr(", {v} en saisie manuelle", v=len(walls) - n_auto)
         self.region_info.setText(text)
 
     def _region_changed(self, idx: int) -> None:
@@ -202,7 +198,7 @@ class HomePage(Page):
         self._fill_regions()
         wb = self.state.workbook
         if not wb or not wb.exists():
-            self.file_label.setText("Aucun classeur choisi. Cliquez sur « Choisir un autre fichier… ».")
+            self.file_label.setText(tr("Aucun classeur choisi. Cliquez sur « Choisir un autre fichier… »."))
             self.weeks_label.setText("—")
             self.create_btn.setEnabled(False)
             self.planning_btn.setEnabled(False)
@@ -227,7 +223,7 @@ class HomePage(Page):
         self.planning_btn.setEnabled(bool(sheets))
         q = self.state.quota
         if q.remaining is not None:
-            self.quota_label.setText(f"{q.remaining} recherches restantes cette semaine")
+            self.quota_label.setText(tr("{remaining} recherches restantes cette semaine", remaining=q.remaining))
 
     def _set_week(self, d: date) -> None:
         self.date_edit.setDate(QDate(d.year, d.month, d.day))
@@ -237,11 +233,11 @@ class HomePage(Page):
         if (qd.year(), qd.month(), qd.day()) != (d.year, d.month, d.day):
             self._set_week(d)  # toujours le premier jour de la semaine de cinéma
             return
-        self.week_label.setText(french_label(d))
+        self.week_label.setText(week_label(d))
         if d in getattr(self, "_existing", set()):
-            self.create_btn.setText(f"Mettre à jour la semaine {french_label(d)}")
+            self.create_btn.setText(tr("Mettre à jour la semaine {v}", v=week_label(d)))
         else:
-            self.create_btn.setText(f"Créer la semaine {french_label(d)}")
+            self.create_btn.setText(tr("Créer la semaine {v}", v=week_label(d)))
 
     def selected_week(self) -> date:
         qd = self.date_edit.date()
@@ -249,8 +245,8 @@ class HomePage(Page):
 
     def choose_file(self) -> None:
         start = str(self.state.workbook.parent) if self.state.workbook else str(Path.home())
-        path, _ = QFileDialog.getOpenFileName(self, "Choisir le classeur Excel", start,
-                                              "Classeurs Excel (*.xlsx)")
+        path, _ = QFileDialog.getOpenFileName(self, tr("Choisir le classeur Excel"), start,
+                                              tr("Classeurs Excel (*.xlsx)"))
         if not path:
             return
         region = self.state.region
@@ -305,9 +301,8 @@ class FetchPage(Page):
 
     def __init__(self, state: AppState):
         super().__init__(
-            "Récupération des séances",
-            "L'application interroge le service des séances pour chaque cinéma, et ne garde "
-            "que les séances en salle Dolby Cinema. Un cinéma en erreur sera à compléter à la main.",
+            tr("Récupération des séances"),
+            tr("L'application interroge le service des séances pour chaque cinéma, et ne garde que les séances en salle Dolby Cinema. Un cinéma en erreur sera à compléter à la main."),
         )
         self.state = state
         self.week_label = QLabel()
@@ -315,23 +310,22 @@ class FetchPage(Page):
         self.bar = QProgressBar()
         self.layout_.addWidget(self.bar)
         self.list = QListWidget()
-        self.list.setToolTip("Double-cliquez sur un cinéma pour ouvrir son site")
+        self.list.setToolTip(tr("Double-cliquez sur un cinéma pour ouvrir son site"))
         self.list.itemDoubleClicked.connect(_open_item_url)
         self.layout_.addWidget(self.list, 1)
         self.usage = QLabel()
         self.usage.setStyleSheet("color:gray")
         self.layout_.addWidget(self.usage)
         row = QHBoxLayout()
-        self.back = QPushButton("Retour à l'accueil")
+        self.back = QPushButton(tr("Retour à l'accueil"))
         self.back.clicked.connect(self.cancelled.emit)
         row.addWidget(self.back)
-        self.refresh_btn = QPushButton("Actualiser (sans cache)")
-        self.refresh_btn.setToolTip("Redemande toutes les séances au service, sans utiliser celles "
-                                    "gardées en mémoire. À utiliser si un cinéma a changé son programme.")
+        self.refresh_btn = QPushButton(tr("Actualiser (sans cache)"))
+        self.refresh_btn.setToolTip(tr("Redemande toutes les séances au service, sans utiliser celles gardées en mémoire. À utiliser si un cinéma a changé son programme."))
         self.refresh_btn.clicked.connect(lambda: self.start(self.state.week_start, force=True))
         row.addWidget(self.refresh_btn)
         row.addStretch(1)
-        self.next = primary_button("Continuer")
+        self.next = primary_button(tr("Continuer"))
         self.next.clicked.connect(self.finished.emit)
         row.addWidget(self.next)
         self.layout_.addLayout(row)
@@ -350,7 +344,7 @@ class FetchPage(Page):
                 self.cancelled.emit()
                 return
         self.state.week_start = week
-        self.week_label.setText(f"{self.state.region.name} — semaine {french_label(week)}")
+        self.week_label.setText(tr("{name} — semaine {v}", name=self.state.region.name, v=week_label(week)))
         self.list.clear()
         self.bar.setValue(0)
         self.next.setEnabled(False)
@@ -369,6 +363,8 @@ class FetchPage(Page):
                 plan = service.build_week_plan(self.state.config, self.state.region,
                                                self.state.catalog, week,
                                                service.api_fetcher(client, force=force), progress)
+                if hasattr(client, "english_movie"):
+                    service.enrich_english(plan, client, self.state.catalog)
                 posters = _download_posters(plan.films.values())
                 return plan, posters, client.quota, getattr(client, "requests", 0)
             finally:
@@ -388,27 +384,27 @@ class FetchPage(Page):
         if plan.config_changed:  # ex. salle Dolby découverte : on la retient
             self.state.config.save()
         rooms = {c.name: c.dolby_rooms for c in self.state.region.cinemas}
-        usage = f"{used} requête{'s' if used > 1 else ''} au service des séances"
+        usage = tr("{used} requête{v} au service des séances", used=used, v='s' if used > 1 else '')
         if used == 0:
-            usage = "Aucune requête : séances déjà en mémoire (moins de 30 min)"
+            usage = tr("Aucune requête : séances déjà en mémoire (moins de 30 min)")
         if quota.remaining is not None:
-            usage += f" — {quota.remaining} restantes cette semaine"
+            usage += tr(" — {remaining} restantes cette semaine", remaining=quota.remaining)
         self.usage.setText(usage)
         self.list.clear()
         for c in plan.cinemas:
             if not c.has_wall:
-                text, color = f"—  {c.name} : sans mur d'images", Qt.gray
+                text, color = tr("—  {name} : sans mur d'images", name=c.name), Qt.gray
             elif c.manual:
-                kept = " (saisies de l'équipe conservées)" if plan.update_existing else ""
-                text, color = f"✎  {c.name} : saisie manuelle{kept}", Qt.darkBlue
+                kept = tr(" (saisies de l'équipe conservées)") if plan.update_existing else ""
+                text, color = tr("✎  {name} : saisie manuelle{kept}", name=c.name, kept=kept), Qt.darkBlue
             elif c.error:
-                text, color = f"⚠  {c.name} : à compléter à la main ({c.error})", Qt.darkYellow
+                text, color = tr("⚠  {name} : à compléter à la main ({error})", name=c.name, error=c.error), Qt.darkYellow
             elif not c.rows:
-                text, color = f"✔  {c.name} : aucune séance Dolby Cinema cette semaine", Qt.darkGreen
+                text, color = tr("✔  {name} : aucune séance Dolby Cinema cette semaine", name=c.name), Qt.darkGreen
             else:
                 n = len(c.showtimes)
                 room = f" — {', '.join(rooms.get(c.name) or [])}" if rooms.get(c.name) else ""
-                text, color = f"✔  {c.name} : {n} séance{'s' if n > 1 else ''} Dolby{room}", Qt.darkGreen
+                text, color = tr("✔  {name} : {n} séance{v} Dolby{room}", name=c.name, n=n, v='s' if n > 1 else '', room=room), Qt.darkGreen
             if c.url:
                 text += "   🔗"
             item = QListWidgetItem(text)
@@ -432,19 +428,12 @@ def _open_item_url(item: QListWidgetItem) -> None:
 
 
 def _download_posters(films, timeout: float = 6.0) -> dict[str, bytes]:
-    """Affiches des films (au mieux : une absence n'empêche rien)."""
-    out: dict[str, bytes] = {}
-    with net.client(timeout=timeout, follow_redirects=True) as http:
-        for f in films:
-            if not f.poster_url:
-                continue
-            try:
-                r = http.get(f.poster_url)
-                if r.status_code == 200:
-                    out[f.key] = r.content
-            except httpx.HTTPError:
-                continue
-    return out
+    """Affiches des films, par clé de film (cache disque, au mieux)."""
+    from .. import posters
+
+    films = [f for f in films if f.poster_url]
+    data = posters.fetch_many([f.poster_url for f in films], timeout=timeout)
+    return {f.key: data[f.poster_url] for f in films if f.poster_url in data}
 
 
 # =============================================================================
@@ -471,7 +460,7 @@ class FilmCard(QFrame):
             if poster and pm.loadFromData(poster):
                 img.setPixmap(pm.scaled(110, 165, Qt.KeepAspectRatio, Qt.SmoothTransformation))
             else:
-                img.setText("Pas d'affiche")
+                img.setText(tr("Pas d'affiche"))
                 img.setStyleSheet("background:#eee; color:#888")
             lay.addWidget(img)
 
@@ -479,21 +468,22 @@ class FilmCard(QFrame):
         meta = [str(film.year) if film.year else None,
                 f"{film.duration_min} min" if film.duration_min else None,
                 ", ".join(film.genres) if film.genres else None]
-        head = QLabel(f"<b>{film.title}</b>  <span style='color:gray'>"
-                      f"{' · '.join(m for m in meta if m)}</span>")
+        head = QLabel(tr("<b>{title}</b>  <span style='color:gray'>{v}</span>", title=film.title, v=' · '.join(m for m in meta if m)))
         head.setWordWrap(True)
         body.addWidget(head)
-        if film.synopsis and not compact:
-            syn = QLabel(film.synopsis if len(film.synopsis) < 420 else film.synopsis[:417] + "…")
+        synopsis = ((film.synopsis_en or film.synopsis) if is_english()
+                    else (film.synopsis or film.synopsis_en))
+        if synopsis and not compact:
+            syn = QLabel(synopsis if len(synopsis) < 420 else synopsis[:417] + "…")
             syn.setWordWrap(True)
             syn.setStyleSheet("color:#444")
             body.addWidget(syn)
 
         form = QFormLayout()
         self.title_edit = QLineEdit(film.sheet_title)
-        self.title_edit.setToolTip("Titre écrit en colonne A du classeur (titre international)")
+        self.title_edit.setToolTip(tr("Titre écrit en colonne A du classeur (titre international)"))
         self.title_edit.textChanged.connect(self._title)
-        form.addRow("Titre dans le classeur :", self.title_edit)
+        form.addRow(tr("Titre dans le classeur :"), self.title_edit)
         self.combo = QComboBox()
         self.combo.addItems(contents)
         if film.content and film.content not in contents:
@@ -505,9 +495,9 @@ class FilmCard(QFrame):
         vid = QHBoxLayout()
         vid.addWidget(self.combo)
         vid.addWidget(reason, 1)
-        form.addRow("Vidéo du mur :", vid)
+        form.addRow(tr("Vidéo du mur :"), vid)
         if not compact:
-            self.custom = QCheckBox("Ce film a une vidéo spécifique (Custom)")
+            self.custom = QCheckBox(tr("Ce film a une vidéo spécifique (Custom)"))
             self.custom.setChecked(film.content == "Custom")
             self.custom.toggled.connect(self._custom)
             form.addRow("", self.custom)
@@ -528,7 +518,7 @@ class FilmCard(QFrame):
 
     def _custom(self, on: bool) -> None:
         if on:
-            self.combo.setCurrentText("Custom")
+            self.combo.setCurrentText(tr("Custom"))
         elif self.combo.currentText() == "Custom":
             self.combo.setCurrentText(self.film.suggested_content
                                       if self.film.suggested_content != "Custom"
@@ -541,10 +531,8 @@ class FilmsPage(Page):
 
     def __init__(self, state: AppState):
         super().__init__(
-            "Films de la semaine",
-            "Pour chaque nouveau film, vérifiez la vidéo proposée pour le mur d'images à "
-            "l'aide du résumé et des genres. Les films déjà connus reprennent leur vidéo "
-            "habituelle ; vous pouvez la changer.",
+            tr("Films de la semaine"),
+            tr("Pour chaque nouveau film, vérifiez la vidéo proposée pour le mur d'images à l'aide du résumé et des genres. Les films déjà connus reprennent leur vidéo habituelle ; vous pouvez la changer."),
         )
         self.state = state
         self.info = QLabel()
@@ -554,11 +542,11 @@ class FilmsPage(Page):
         self.scroll.setWidgetResizable(True)
         self.layout_.addWidget(self.scroll, 1)
         row = QHBoxLayout()
-        b = QPushButton("Retour")
+        b = QPushButton(tr("Retour"))
         b.clicked.connect(self.back.emit)
         row.addWidget(b)
         row.addStretch(1)
-        self.next = primary_button("Valider ces choix et voir l'aperçu")
+        self.next = primary_button(tr("Valider ces choix et voir l'aperçu"))
         self.next.clicked.connect(self.finished.emit)
         row.addWidget(self.next)
         self.layout_.addLayout(row)
@@ -574,13 +562,13 @@ class FilmsPage(Page):
         lay = QVBoxLayout(holder)
         contents = self.state.config.contents
         if new:
-            lay.addWidget(QLabel(f"<h3>Nouveaux films ({len(new)})</h3>"))
+            lay.addWidget(QLabel(tr("<h3>Nouveaux films ({v})</h3>", v=len(new))))
             for f in new:
                 card = FilmCard(f, contents, self.state.posters.get(f.key), compact=False)
                 card.changed.connect(self._check)
                 lay.addWidget(card)
         if known:
-            toggle = QPushButton(f"▸ Films déjà connus ({len(known)}) — cliquer pour afficher")
+            toggle = QPushButton(tr("▸ Films déjà connus ({v}) — cliquer pour afficher", v=len(known)))
             toggle.setFlat(True)
             toggle.setStyleSheet("text-align:left; font-weight:bold")
             known_box = QWidget()
@@ -595,19 +583,18 @@ class FilmsPage(Page):
             lay.addWidget(toggle)
             lay.addWidget(known_box)
         if not films:
-            lay.addWidget(QLabel("Aucune séance Dolby Cinema cette semaine : rien à choisir."))
+            lay.addWidget(QLabel(tr("Aucune séance Dolby Cinema cette semaine : rien à choisir.")))
         lay.addStretch(1)
         self.scroll.setWidget(holder)
         self.info.setText(
-            f"{len(new)} nouveau{'x' if len(new) > 1 else ''} film{'s' if len(new) > 1 else ''} "
-            f"à vérifier, {len(known)} déjà connu{'s' if len(known) > 1 else ''}."
+            tr("{v} nouveau{v2} film{v3} à vérifier, {v4} déjà connu{v5}.", v=len(new), v2='x' if len(new) > 1 else '', v3='s' if len(new) > 1 else '', v4=len(known), v5='s' if len(known) > 1 else '')
         )
         self._check()
 
     def _check(self) -> None:
         missing = self.state.plan.films_missing_content()
         self.next.setEnabled(not missing)
-        self.next.setToolTip("Choisissez une vidéo pour chaque film" if missing else "")
+        self.next.setToolTip(tr("Choisissez une vidéo pour chaque film") if missing else "")
 
 
 # =============================================================================
@@ -621,9 +608,8 @@ class DonePage(Page):
 
     def __init__(self, state: AppState):
         super().__init__(
-            "Enregistrement",
-            "La feuille est ajoutée en premier dans le classeur. Une copie du classeur est "
-            "faite avant chaque enregistrement dans le dossier « Sauvegardes ».",
+            tr("Enregistrement"),
+            tr("La feuille est ajoutée en premier dans le classeur. Une copie du classeur est faite avant chaque enregistrement dans le dossier « Sauvegardes »."),
         )
         self.state = state
         self.msg = QLabel()
@@ -633,30 +619,30 @@ class DonePage(Page):
         self.msg.setFont(f)
         self.layout_.addWidget(self.msg)
         row = QHBoxLayout()
-        self.plan_btn = primary_button("📅  Voir le planning")
+        self.plan_btn = primary_button(tr("📅  Voir le planning"))
         self.plan_btn.clicked.connect(self.show_planning.emit)
         row.addWidget(self.plan_btn)
-        self.open_wb = QPushButton("Ouvrir le classeur")
+        self.open_wb = QPushButton(tr("Ouvrir le classeur"))
         self.open_wb.clicked.connect(lambda: QDesktopServices.openUrl(
             QUrl.fromLocalFile(str(self.state.workbook))))
         row.addWidget(self.open_wb)
-        self.open_dir = QPushButton("Ouvrir le dossier")
+        self.open_dir = QPushButton(tr("Ouvrir le dossier"))
         self.open_dir.clicked.connect(lambda: QDesktopServices.openUrl(
             QUrl.fromLocalFile(str(self.state.workbook.parent))))
         row.addWidget(self.open_dir)
-        self.undo = QPushButton("Annuler la dernière écriture")
+        self.undo = QPushButton(tr("Annuler la dernière écriture"))
         self.undo.clicked.connect(self._undo)
         row.addWidget(self.undo)
         row.addStretch(1)
         self.layout_.addLayout(row)
         self.layout_.addStretch(1)
-        h = QPushButton("Retour à l'accueil")
+        h = QPushButton(tr("Retour à l'accueil"))
         h.clicked.connect(self.home.emit)
         self.layout_.addWidget(h, 0, Qt.AlignRight)
 
     def show_result(self, sheet: str, summary: str) -> None:
-        verb = "mise à jour" if self.state.plan and self.state.plan.update_existing else "créée"
-        self.msg.setText(f"✔  Semaine <b>{sheet}</b> {verb} : {summary}.")
+        verb = tr("mise à jour") if self.state.plan and self.state.plan.update_existing else tr("créée")
+        self.msg.setText(tr("✔  Semaine <b>{sheet}</b> {verb} : {summary}.", sheet=sheet, verb=verb, summary=summary))
         self.undo.setEnabled(self.state.last_backup is not None)
 
     def _undo(self) -> None:
@@ -678,4 +664,4 @@ class DonePage(Page):
             return
         self.state.last_backup = None
         self.undo.setEnabled(False)
-        self.msg.setText("Le classeur a été remis dans son état précédent.")
+        self.msg.setText(tr("Le classeur a été remis dans son état précédent."))

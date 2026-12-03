@@ -17,19 +17,17 @@ from PySide6.QtWidgets import (
 
 from ..config.settings import AppConfig, CinemaConfig
 from ..domain.links import normalize_url
+from ..i18n import tr
 
 
 class LinkDialog(QDialog):
     def __init__(self, parent, cinema: CinemaConfig):
         super().__init__(parent)
-        self.setWindowTitle(f"Site web — {cinema.name}")
+        self.setWindowTitle(tr("Site web — {name}", name=cinema.name))
         self.resize(680, 200)
         lay = QVBoxLayout(self)
         expl = QLabel(
-            "Collez l'adresse de la page des séances du cinéma. Astuce : beaucoup de sites "
-            "permettent de n'afficher que les séances Dolby (par exemple chez Pathé, ajoutez "
-            "<b>/filters/tags-dolby</b> à la fin de l'adresse). Ouvrez la page avec le filtre "
-            "dans votre navigateur, puis copiez son adresse ici."
+            tr("Collez l'adresse de la page des séances du cinéma. Astuce : beaucoup de sites permettent de n'afficher que les séances Dolby (par exemple chez Pathé, ajoutez <b>/filters/tags-dolby</b> à la fin de l'adresse). Ouvrez la page avec le filtre dans votre navigateur, puis copiez son adresse ici.")
         )
         expl.setWordWrap(True)
         lay.addWidget(expl)
@@ -38,13 +36,13 @@ class LinkDialog(QDialog):
         self.url.setPlaceholderText("https://…")
         self.url.setClearButtonEnabled(True)
         row.addWidget(self.url, 1)
-        test = QPushButton("Ouvrir pour tester")
+        test = QPushButton(tr("Ouvrir pour tester"))
         test.clicked.connect(self._open)
         row.addWidget(test)
         lay.addLayout(row)
         bb = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
-        bb.button(QDialogButtonBox.Save).setText("Enregistrer")
-        bb.button(QDialogButtonBox.Cancel).setText("Annuler")
+        bb.button(QDialogButtonBox.Save).setText(tr("Enregistrer"))
+        bb.button(QDialogButtonBox.Cancel).setText(tr("Annuler"))
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
@@ -68,10 +66,8 @@ def propose_network(parent, config: AppConfig, proposal) -> int:
         return 0
     names = "\n".join(f"• {c.name}" for c in others[:12]) + ("\n• …" if len(others) > 12 else "")
     answer = QMessageBox.question(
-        parent, "Appliquer aux autres cinémas ?",
-        f"Vous avez ajouté « {suffix} » à l'adresse.\n\n"
-        f"L'ajouter aussi aux {len(others)} autre(s) cinéma(s) du site {host} ?\n{names}\n\n"
-        "Les cinémas de ce site ajoutés plus tard le recevront aussi.",
+        parent, tr("Appliquer aux autres cinémas ?"),
+        tr("Vous avez ajouté « {suffix} » à l'adresse.\n\nL'ajouter aussi aux {v} autre(s) cinéma(s) du site {host} ?\n{names}\n\nLes cinémas de ce site ajoutés plus tard le recevront aussi.", suffix=suffix, v=len(others), host=host, names=names),
     )
     if answer != QMessageBox.Yes:
         return 0
@@ -89,5 +85,5 @@ def edit_cinema_link(parent, config: AppConfig, cinema: CinemaConfig) -> bool:
     proposal = config.set_cinema_url(cinema, new)
     n = propose_network(parent, config, proposal)
     if n:
-        QMessageBox.information(parent, "Liens mis à jour", f"{n + 1} cinémas ont maintenant ce lien filtré.")
+        QMessageBox.information(parent, tr("Liens mis à jour"), tr("{v} cinémas ont maintenant ce lien filtré.", v=n + 1))
     return True

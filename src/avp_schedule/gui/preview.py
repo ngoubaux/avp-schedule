@@ -34,6 +34,7 @@ from ..domain.week import sheet_name, week_days
 from ..excel.writer import WorkbookChangedError
 from .common import DAY_HEADER, GREEN, NO_WALL, TO_CHECK as TO_CHECK_COLOR, Page, primary_button, run_task, show_error
 from .state import AppState
+from ..i18n import tr
 
 NCOLS = 17  # A..Q
 
@@ -80,21 +81,19 @@ class PreviewPage(Page):
 
     def __init__(self, state: AppState):
         super().__init__(
-            "Aperçu de la feuille",
-            "Voici la feuille telle qu'elle sera écrite dans le classeur. Vous pouvez corriger "
-            "un titre, une vidéo ou un horaire (ex. 13:45 ou eod) en double-cliquant dessus. "
-            "Les cases orange sont à vérifier.",
+            tr("Aperçu de la feuille"),
+            tr("Voici la feuille telle qu'elle sera écrite dans le classeur. Vous pouvez corriger un titre, une vidéo ou un horaire (ex. 13:45 ou eod) en double-cliquant dessus. Les cases orange sont à vérifier."),
         )
         self.state = state
         self.refs: list[RowRef] = []
         self._filling = False
 
         top = QHBoxLayout()
-        top.addWidget(QLabel("Avance d'affichage avant chaque séance :"))
+        top.addWidget(QLabel(tr("Avance d'affichage avant chaque séance :")))
         self.lead = QSpinBox()
         self.lead.setRange(0, 120)
         self.lead.setSuffix(" min")
-        self.lead.setToolTip("Le mur affiche le film X minutes avant la séance")
+        self.lead.setToolTip(tr("Le mur affiche le film X minutes avant la séance"))
         self.lead.valueChanged.connect(self._lead_changed)
         top.addWidget(self.lead)
         self.lead_note = QLabel()
@@ -123,7 +122,7 @@ class PreviewPage(Page):
         side = QWidget()
         sl = QVBoxLayout(side)
         sl.setContentsMargins(0, 0, 0, 0)
-        sl.addWidget(QLabel("<b>Points à vérifier</b>"))
+        sl.addWidget(QLabel(tr("<b>Points à vérifier</b>")))
         self.warnings = QListWidget()
         self.warnings.setWordWrap(True)
         self.warnings.itemClicked.connect(self._goto)
@@ -135,15 +134,15 @@ class PreviewPage(Page):
         self.layout_.addWidget(split, 1)
 
         row = QHBoxLayout()
-        b = QPushButton("Retour aux films")
+        b = QPushButton(tr("Retour aux films"))
         b.clicked.connect(self.back.emit)
         row.addWidget(b)
-        vis = QPushButton("📅  Voir en planning")
-        vis.setToolTip("Le même planning, affiché jour par jour sous forme de frise")
+        vis = QPushButton(tr("📅  Voir en planning"))
+        vis.setToolTip(tr("Le même planning, affiché jour par jour sous forme de frise"))
         vis.clicked.connect(self.show_planning.emit)
         row.addWidget(vis)
         row.addStretch(1)
-        self.save_btn = primary_button("Enregistrer dans le classeur")
+        self.save_btn = primary_button(tr("Enregistrer dans le classeur"))
         self.save_btn.clicked.connect(self._save)
         row.addWidget(self.save_btn)
         self.layout_.addLayout(row)
@@ -181,7 +180,7 @@ class PreviewPage(Page):
 
         days = week_days(plan.week_start)
         r = add(RowRef("header"), {2 + 2 * i: WEEKDAY_NAMES_EN[d.weekday()] for i, d in enumerate(days)}
-                | {16: "Complete"})
+                | {16: tr("Complete")})
         for c in range(2, 16):
             t.item(r, c).setBackground(QBrush(DAY_HEADER))
             t.item(r, c).setFont(bold)
@@ -192,7 +191,7 @@ class PreviewPage(Page):
         for i in range(7):
             t.setSpan(r, 2 + 2 * i, 1, 2)
             t.item(r, 2 + 2 * i).setTextAlignment(Qt.AlignCenter)
-        r = add(RowRef("header"), {0: plan.region, 1: "Content"})
+        r = add(RowRef("header"), {0: plan.region, 1: tr("Content")})
         t.item(r, 0).setFont(bold)
         t.item(r, 1).setFont(bold)
 
@@ -211,10 +210,10 @@ class PreviewPage(Page):
         for ci, c in walls:
             rr = add(RowRef("cinema", ci), {0: c.name + ("   🔗" if c.url else "")}, GREEN)
             if c.url:
-                t.item(rr, 0).setToolTip(f"Double-cliquez pour ouvrir le site : {c.url}")
+                t.item(rr, 0).setToolTip(tr("Double-cliquez pour ouvrir le site : {url}", url=c.url))
             if c.manual:
                 if not c.manual_rows:
-                    rr = add(RowRef("special", ci), {2: "Saisie manuelle : à compléter dans Excel"})
+                    rr = add(RowRef("special", ci), {2: tr("Saisie manuelle : à compléter dans Excel")})
                     t.setSpan(rr, 2, 1, 14)
                 for mr in c.manual_rows:
                     vals = {0: mr.title, 1: mr.content or ""}
@@ -224,8 +223,7 @@ class PreviewPage(Page):
                     rr = add(RowRef("special", ci), vals)
                     for col in range(NCOLS):
                         t.item(rr, col).setForeground(QBrush(Qt.darkGray))
-                        t.item(rr, col).setToolTip("Saisie manuelle : ligne reprise telle quelle, "
-                                                   "horaires à compléter dans Excel")
+                        t.item(rr, col).setToolTip(tr("Saisie manuelle : ligne reprise telle quelle, horaires à compléter dans Excel"))
                 continue
             if c.error:
                 rr = add(RowRef("special", ci), {0: TO_CHECK, 1: TO_CHECK})
@@ -264,25 +262,24 @@ class PreviewPage(Page):
         plan = self.state.plan
         self.warnings.clear()
         if plan.update_existing:
-            it = QListWidgetItem("Mise à jour d'une semaine existante : seuls les cinémas "
-                                 "automatiques sont recalculés, les saisies de l'équipe sont gardées.")
+            it = QListWidgetItem(tr("Mise à jour d'une semaine existante : seuls les cinémas automatiques sont recalculés, les saisies de l'équipe sont gardées."))
             it.setForeground(QBrush(Qt.darkBlue))
             self.warnings.addItem(it)
         for ci, c in enumerate(plan.cinemas):
             msgs = list(c.warnings)
             if c.error:
-                msgs.insert(0, f"à compléter à la main : {c.error}")
+                msgs.insert(0, tr("à compléter à la main : {error}", error=c.error))
             if c.manual and not plan.update_existing and not c.warnings:
-                msgs.append("saisie manuelle : horaires à compléter"
-                            + (" (double-clic : ouvrir le site)" if c.url else ""))
+                msgs.append(tr("saisie manuelle : horaires à compléter")
+                            + (tr(" (double-clic : ouvrir le site)") if c.url else ""))
             for m in msgs:
                 it = QListWidgetItem(f"{c.name} — {m}")
                 it.setData(Qt.UserRole, ci)
                 self.warnings.addItem(it)
         for f in plan.films_missing_content():
-            self.warnings.addItem(QListWidgetItem(f"{f.title} — choisir une vidéo"))
+            self.warnings.addItem(QListWidgetItem(tr("{title} — choisir une vidéo", title=f.title)))
         if not self.warnings.count():
-            self.warnings.addItem("Aucun point à vérifier.")
+            self.warnings.addItem(tr("Aucun point à vérifier."))
 
     def _open_site(self, item: QTableWidgetItem) -> None:
         ref = self.refs[item.row()]
@@ -297,9 +294,9 @@ class PreviewPage(Page):
             return
         cp = self.state.plan.cinemas[self.refs[item.row()].cinema]
         menu = QMenu(self)
-        open_act = menu.addAction("Ouvrir le site")
+        open_act = menu.addAction(tr("Ouvrir le site"))
         open_act.setEnabled(bool(cp.url))
-        edit_act = menu.addAction("Modifier le lien…" if cp.url else "Ajouter le lien du site…")
+        edit_act = menu.addAction(tr("Modifier le lien…") if cp.url else tr("Ajouter le lien du site…"))
         chosen = menu.exec(self.table.viewport().mapToGlobal(pos))
         if chosen is open_act and cp.url:
             QDesktopServices.openUrl(QUrl(cp.url))
@@ -332,7 +329,7 @@ class PreviewPage(Page):
     # -- modifications --
     def _lead_changed(self, v: int) -> None:
         service.recompute(self.state.plan, self.state.config, self.state.region, lead_minutes=v)
-        self.lead_note.setText("Horaires recalculés (les corrections d'horaires faites à la main sont annulées).")
+        self.lead_note.setText(tr("Horaires recalculés (les corrections d'horaires faites à la main sont annulées)."))
         self.fill()
 
     def _edited(self, item: QTableWidgetItem) -> None:
@@ -361,7 +358,7 @@ class PreviewPage(Page):
         try:
             val = parse_time_text(text)
         except ValueError:
-            self._status(f"« {text} » n'est pas un horaire. Écrivez par exemple 13:45, ou eod.")
+            self._status(tr("« {text} » n'est pas un horaire. Écrivez par exemple 13:45, ou eod.", text=text))
             self.fill()
             return
         seg = row.slots.get(d)
@@ -375,7 +372,7 @@ class PreviewPage(Page):
             row.slots[d] = Segment(row.film_key, start, None if val == EOD else val)
         else:
             if val == EOD:
-                self._status("« eod » se met dans la colonne de fin.")
+                self._status(tr("« eod » se met dans la colonne de fin."))
             else:
                 row.slots[d] = Segment(row.film_key, val, seg.end if seg else None)
         self.fill()
@@ -389,10 +386,10 @@ class PreviewPage(Page):
         missing = [r for c in plan.cinemas for r in c.rows
                    for s in r.slots.values() if not s.all_day and s.start is None]
         if missing:
-            self._status("Une plage n'a pas d'heure de début : complétez-la avant d'enregistrer.")
+            self._status(tr("Une plage n'a pas d'heure de début : complétez-la avant d'enregistrer."))
             return
         self.save_btn.setEnabled(False)
-        self._status("Enregistrement en cours… (quelques secondes pour un grand classeur)")
+        self._status(tr("Enregistrement en cours… (quelques secondes pour un grand classeur)"))
 
         def job():
             bkp = service.save_week(plan, self.state.workbook, self.state.catalog)

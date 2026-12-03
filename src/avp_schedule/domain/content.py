@@ -7,6 +7,7 @@ import unicodedata
 from dataclasses import dataclass
 
 from .models import ALL_DAY, COMPLETE, EOD, NO_AVP
+from ..i18n import tr
 
 DEFAULT_CONTENTS = [
     "Custom",
@@ -55,10 +56,10 @@ def suggest_content(
     for g in genres:
         hit = lookup.get(normalize_text(g))
         if hit:
-            return Suggestion(hit, f"proposé car genre « {g} »")
+            return Suggestion(hit, tr("proposé car genre « {g} »", g=g))
     if genres:
-        return Suggestion(fallback, f"aucune règle pour {', '.join(genres)} : vidéo par défaut")
-    return Suggestion(fallback, "genres inconnus : vidéo par défaut")
+        return Suggestion(fallback, tr("aucune règle pour {v} : vidéo par défaut", v=', '.join(genres)))
+    return Suggestion(fallback, tr("genres inconnus : vidéo par défaut"))
 
 
 def normalize_text(s: str) -> str:

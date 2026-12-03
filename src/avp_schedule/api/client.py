@@ -23,6 +23,7 @@ from typing import Any
 import httpx
 
 from .. import net
+from ..i18n import tr
 
 BASE_URL = "https://api.api-cinema.com"
 KEYRING_SERVICE = "AVP Schedule"
@@ -127,7 +128,7 @@ class ApiCinemaClient:
     ):
         if not api_key:
             raise ApiError(
-                "Aucune clé d'API n'est enregistrée. Ouvrez les Paramètres pour la saisir.",
+                tr("Aucune clé d'API n'est enregistrée. Ouvrez les Paramètres pour la saisir."),
                 retryable=False,
             )
         self.cache_dir = cache_dir
@@ -153,14 +154,14 @@ class ApiCinemaClient:
             resp = self._http.request(method, path, **kw)
         except httpx.TimeoutException as e:
             raise ApiError(
-                "Le service des séances ne répond pas. Réessayez dans quelques minutes.",
+                tr("Le service des séances ne répond pas. Réessayez dans quelques minutes."),
                 detail=repr(e),
             ) from e
         except httpx.TransportError as e:
             if net.is_certificate_error(e):
-                raise ApiError(net.CERTIFICATE_MESSAGE, detail=repr(e), retryable=False) from e
+                raise ApiError(tr(net.CERTIFICATE_MESSAGE), detail=repr(e), retryable=False) from e
             raise ApiError(
-                "Pas de connexion Internet. Vérifiez le Wi-Fi ou le câble réseau, puis réessayez.",
+                tr("Pas de connexion Internet. Vérifiez le Wi-Fi ou le câble réseau, puis réessayez."),
                 detail=repr(e),
             ) from e
         self._read_quota(resp)
@@ -169,26 +170,25 @@ class ApiCinemaClient:
                            status=resp.status_code)
         if resp.status_code == 403 and "plan_required" in resp.text:
             raise ApiError(
-                "Cette fonction demande un forfait supérieur du service des séances.",
+                tr("Cette fonction demande un forfait supérieur du service des séances."),
                 detail=resp.text[:500], retryable=False, status=403,
             )
         if resp.status_code in (401, 403):
             raise ApiError(
-                "La clé d'API est refusée. Vérifiez-la dans les Paramètres.",
+                tr("La clé d'API est refusée. Vérifiez-la dans les Paramètres."),
                 detail=resp.text[:500],
                 retryable=False,
                 status=resp.status_code,
             )
         if resp.status_code == 429:
             raise ApiError(
-                "Le nombre de recherches autorisées cette semaine est atteint. "
-                "Il sera renouvelé lundi.",
+                tr("Le nombre de recherches autorisées cette semaine est atteint. Il sera renouvelé lundi."),
                 detail=resp.text[:500],
                 retryable=False,
             )
         if resp.status_code >= 400:
             raise ApiError(
-                "Le service des séances a renvoyé une erreur. Réessayez plus tard.",
+                tr("Le service des séances a renvoyé une erreur. Réessayez plus tard."),
                 detail=f"HTTP {resp.status_code}: {resp.text[:500]}",
             )
         return resp.json()
@@ -210,6 +210,20 @@ class ApiCinemaClient:
         data = self._request("POST", "/v1/cinemas/search",
                              json={"q": query, "country": country, "limit": limit})
         return [ApiCinema.from_api(c) for c in data.get("data", [])]
+
+    def english_movie(self, tmdb_id: int) -> dict | None:
+        """Fiche anglaise d'un film (titre, résumé, affiche), via sa ligne américaine ou britannique.
+
+        Le service renvoie une ligne de film par pays, dans la langue du pays : un film
+        programmé en France a aussi, le plus souvent, une ligne aux États-Unis.
+        """
+        for country in ("US", "GB", "AU"):
+            data = self._request("GET", "/v1/movies",
+                                 params={"tmdb_id": tmdb_id, "country": country, "limit": 1})
+            rows = data.get("data") or []
+            if rows:
+                return rows[0]
+        return None
 
     def cinema_rooms(self, cinema_id: str, day: date) -> list[tuple[str, str, int]]:
         """Salles d'un cinéma sur une journée : (salle, format, nombre de séances).
@@ -281,7 +295,7 @@ class ApiCinemaClient:
                 else:
                     full.append(t)
             if progress and (incremental or full):
-                progress(f"{len(incremental) + len(full)} cinéma(s) à interroger")
+                progress(tr("{v} cinéma(s) à interroger", v=len(incremental) + len(full)))
 
             for batch in _chunks(incremental, MAX_CINEMAS_PER_CALL):
                 if self.pro is False:
@@ -342,7 +356,7 @@ class ApiCinemaClient:
                 ignored: dict[str, int] = {}
                 for r in rows:
                     if not t.selects(r) and r.get("format") == DOLBY:
-                        room = r.get("room") or "salle inconnue"
+                        room = r.get("room") or tr("salle inconnue")
                         ignored[room] = ignored.get(room, 0) + 1
                 self.ignored_rooms[t.cinema_id] = ignored
                 results[t.cinema_id] = sorted((_to_showtime(r) for r in kept), key=lambda s: s.starts_at)

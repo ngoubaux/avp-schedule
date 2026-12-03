@@ -20,6 +20,7 @@ from .domain.models import CinemaPlan, FilmInfo, ManualRow, Showtime, WeekPlan
 from .domain.segments import plan_cinema_rows
 from .domain.week import detect_separator, week_start_for
 from .excel import reader, writer
+from .i18n import tr
 
 log = logging.getLogger(__name__)
 
@@ -88,7 +89,7 @@ def sheet_region_name(wb_path: Path) -> str | None:
 
 
 def _film_info(movie: dict, key: str, config: AppConfig, catalog: FilmCatalog) -> FilmInfo:
-    title = movie.get("title") or movie.get("rawTitle") or "Film inconnu"
+    title = movie.get("title") or movie.get("rawTitle") or tr("Film inconnu")
     original = movie.get("originalTitle")
     lang = movie.get("originalLanguage")
     genres = list(movie.get("genres") or [])
@@ -104,13 +105,16 @@ def _film_info(movie: dict, key: str, config: AppConfig, catalog: FilmCatalog) -
         synopsis=movie.get("synopsis"),
         poster_url=movie.get("posterUrl"),
         tmdb_id=movie.get("tmdbId"),
+        director=movie.get("director"),
     )
     known = catalog.films.get(key)
     if known:
+        info.synopsis_en, info.title_en = known.synopsis_en, known.title_en
+        info.poster_url = info.poster_url or known.poster_url
         info.sheet_title = known.sheet_title
         info.content = known.content
         info.suggested_content = known.content
-        info.suggestion_reason = "vidéo déjà choisie les semaines précédentes"
+        info.suggestion_reason = tr("vidéo déjà choisie les semaines précédentes")
         info.is_new = False
         return info
     seen = catalog.from_history(original, title, movie.get("rawTitle"))
@@ -118,7 +122,7 @@ def _film_info(movie: dict, key: str, config: AppConfig, catalog: FilmCatalog) -
         # L'historique donne la vidéo ; le titre reste celui du service (titre international),
         # car les feuilles mélangent plusieurs écritures d'un même film.
         info.suggested_content = seen[1]
-        info.suggestion_reason = "même vidéo que dans les feuilles précédentes"
+        info.suggestion_reason = tr("même vidéo que dans les feuilles précédentes")
     else:
         s = suggest_content(genres, config.rules_tuples(), config.fallback_content)
         info.suggested_content, info.suggestion_reason = s.content, s.reason
@@ -177,7 +181,7 @@ def build_week_plan(
         autos = [cc for _, cc in cinemas if cc.is_auto]
         if autos:
             if progress:
-                progress(0, total, "Interrogation du service des séances…")
+                progress(0, total, tr("Interrogation du service des séances…"))
             batch = fetch(autos, week_start)
     for i, (section, cc) in enumerate(cinemas):
         if progress:
@@ -192,7 +196,7 @@ def build_week_plan(
             if block is not None:
                 cp.manual_rows = _manual_rows(block, keep_times=current is not None)
             if cc.mode != MANUAL and not cc.api_id:
-                cp.warnings.append("non relié au service des séances : horaires à saisir à la main")
+                cp.warnings.append(tr("non relié au service des séances : horaires à saisir à la main"))
             continue
         try:
             shows = batch.get(cc.name, []) if getattr(fetch, "batch", False) else fetch(cc, week_start)
@@ -240,7 +244,7 @@ def _check_rooms(cc: CinemaConfig, cp: CinemaPlan, shows: list[ApiShowtime], pla
     gardées.
     """
     for room, n in sorted((ignored or {}).items()):
-        cp.notes.append(f"{n} séance(s) Dolby ignorée(s) en « {room} » (salle non retenue)")
+        cp.notes.append(tr("{n} séance(s) Dolby ignorée(s) en « {room} » (salle non retenue)", n=n, room=room))
     if cc.dolby_rooms:
         return shows
     seen = Counter(s.room for s in shows if s.room and s.format == "DOLBY")
@@ -253,8 +257,7 @@ def _check_rooms(cc: CinemaConfig, cp: CinemaPlan, shows: list[ApiShowtime], pla
         chosen = named
     else:
         listing = ", ".join(f"« {r} »" for r in sorted(seen))
-        cp.notes.append(f"plusieurs salles annoncent du Dolby ({listing}) : choisissez la salle "
-                        "Dolby Cinema dans Paramètres → Cinémas → Salle Dolby…")
+        cp.notes.append(tr("plusieurs salles annoncent du Dolby ({listing}) : choisissez la salle Dolby Cinema dans Paramètres → Cinémas → Salle Dolby…", listing=listing))
         return shows
     cc.dolby_rooms = chosen
     plan.config_changed = True
@@ -262,7 +265,7 @@ def _check_rooms(cc: CinemaConfig, cp: CinemaPlan, shows: list[ApiShowtime], pla
     kept = [s for s in shows if not s.room or normalize_room(s.room) in keep]
     dropped = Counter(s.room for s in shows if s.room and normalize_room(s.room) not in keep)
     for room, n in sorted(dropped.items()):
-        cp.notes.append(f"{n} séance(s) Dolby ignorée(s) en « {room} » (salle non retenue)")
+        cp.notes.append(tr("{n} séance(s) Dolby ignorée(s) en « {room} » (salle non retenue)", n=n, room=room))
     return kept
 
 
@@ -300,8 +303,41 @@ def remember_films(plan: WeekPlan, catalog: FilmCatalog) -> None:
             catalog.remember(
                 key,
                 FilmEntry(sheet_title=f.sheet_title, content=f.content, tmdb_id=f.tmdb_id,
-                          custom_video=f.content == "Custom"),
+                          custom_video=f.content == "Custom", poster_url=f.poster_url,
+                          synopsis=f.synopsis, synopsis_en=f.synopsis_en, title_en=f.title_en,
+                          genres=list(f.genres), year=f.year, duration_min=f.duration_min,
+                          director=f.director),
             )
+
+
+def enrich_english(plan: WeekPlan, client, catalog: FilmCatalog, limit: int = 20) -> int:
+    """Complète les films de la semaine avec leur fiche anglaise (résumé, titre, affiche).
+
+    Une requête par nouveau film seulement : les fiches déjà connues viennent du catalogue.
+    Renvoie le nombre de films complétés.
+    """
+    used = {r.film_key for c in plan.cinemas for r in c.rows}
+    done = 0
+    for key, f in plan.films.items():
+        if key not in used or not f.tmdb_id or f.synopsis_en or done >= limit:
+            continue
+        known = catalog.films.get(key)
+        if known and known.synopsis_en:
+            f.synopsis_en, f.title_en = known.synopsis_en, known.title_en
+            continue
+        try:
+            row = client.english_movie(f.tmdb_id)
+        except ApiError as e:
+            log.info("Fiche anglaise indisponible pour %s : %s", f.title, e.message)
+            if not e.retryable:
+                break
+            continue
+        if row:
+            f.synopsis_en = row.get("synopsis") or f.synopsis_en
+            f.title_en = row.get("title") or f.title_en
+            f.poster_url = f.poster_url or row.get("posterUrl")
+            done += 1
+    return done
 
 
 def save_week(plan: WeekPlan, wb_path: Path, catalog: FilmCatalog) -> Path:
@@ -330,9 +366,9 @@ def summary(plan: WeekPlan) -> str:
     manual = [c for c in walls if c.manual]
     n_rows = sum(len(c.rows) for c in auto)
     n_warn = len(plan.warnings) + len(plan.films_missing_content())
-    s = f"{len(auto)} cinémas calculés ({n_rows} lignes)"
+    s = tr("{v} cinémas calculés ({n_rows} lignes)", v=len(auto), n_rows=n_rows)
     if manual:
-        s += f", {len(manual)} en saisie manuelle"
+        s += tr(", {v} en saisie manuelle", v=len(manual))
     if n_warn:
-        s += f", {n_warn} point{'s' if n_warn > 1 else ''} à vérifier"
+        s += tr(", {n_warn} point{v} à vérifier", n_warn=n_warn, v='s' if n_warn > 1 else '')
     return s

@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 from ..api.client import ApiError
 from ..config.settings import log_dir
 from ..excel.writer import WorkbookChangedError, WorkbookLockedError
+from ..i18n import tr
 
 log = logging.getLogger("avp_schedule.gui")
 
@@ -94,18 +95,16 @@ def human_message(err: Exception) -> str:
     if isinstance(err, ApiError):
         return err.message
     if isinstance(err, WorkbookChangedError):
-        return ("Quelqu'un a modifié le classeur pendant la préparation. Rien n'a été écrit, "
-                "pour ne pas effacer son travail. Cliquez sur « Réessayer » : les séances "
-                "sont déjà en mémoire, la préparation sera rapide.")
+        return (tr("Quelqu'un a modifié le classeur pendant la préparation. Rien n'a été écrit, pour ne pas effacer son travail. Cliquez sur « Réessayer » : les séances sont déjà en mémoire, la préparation sera rapide."))
     if isinstance(err, WorkbookLockedError):
-        return "Le fichier est ouvert dans Excel. Fermez-le, puis cliquez sur « Réessayer »."
+        return tr("Le fichier est ouvert dans Excel. Fermez-le, puis cliquez sur « Réessayer ».")
     if isinstance(err, PermissionError):
-        return "Le fichier ne peut pas être modifié (il est peut-être ouvert ailleurs ou en lecture seule)."
+        return tr("Le fichier ne peut pas être modifié (il est peut-être ouvert ailleurs ou en lecture seule).")
     if isinstance(err, FileNotFoundError):
-        return "Le fichier est introuvable. A-t-il été déplacé ou renommé ?"
+        return tr("Le fichier est introuvable. A-t-il été déplacé ou renommé ?")
     if isinstance(err, ValueError) and str(err):
         return str(err)
-    return "Une erreur inattendue s'est produite. Vous pouvez copier le rapport et l'envoyer au support."
+    return tr("Une erreur inattendue s'est produite. Vous pouvez copier le rapport et l'envoyer au support.")
 
 
 def support_report(err: Exception | None = None) -> str:
@@ -114,7 +113,7 @@ def support_report(err: Exception | None = None) -> str:
         lines.append("".join(traceback.format_exception(err)))
         detail = getattr(err, "detail", "")
         if detail:
-            lines.append(f"Détail : {detail}")
+            lines.append(tr("Détail : {detail}", detail=detail))
     logf = log_dir() / "avp-schedule.log"
     if logf.exists():
         tail = logf.read_text(encoding="utf-8", errors="replace").splitlines()[-80:]
@@ -126,16 +125,16 @@ def support_report(err: Exception | None = None) -> str:
 def show_error(parent: QWidget, err: Exception, *, retry: Callable[[], None] | None = None) -> None:
     box = QMessageBox(parent)
     box.setIcon(QMessageBox.Warning)
-    box.setWindowTitle("Un problème est survenu")
+    box.setWindowTitle(tr("Un problème est survenu"))
     box.setText(human_message(err))
-    retry_btn = box.addButton("Réessayer", QMessageBox.AcceptRole) if retry else None
-    copy_btn = box.addButton("Copier le rapport pour le support", QMessageBox.ActionRole)
-    box.addButton("Fermer", QMessageBox.RejectRole)
+    retry_btn = box.addButton(tr("Réessayer"), QMessageBox.AcceptRole) if retry else None
+    copy_btn = box.addButton(tr("Copier le rapport pour le support"), QMessageBox.ActionRole)
+    box.addButton(tr("Fermer"), QMessageBox.RejectRole)
     box.exec()
     if box.clickedButton() is copy_btn:
         QGuiApplication.clipboard().setText(support_report(err))
-        QMessageBox.information(parent, "Rapport copié",
-                                "Le rapport est copié. Collez-le dans un e-mail au support.")
+        QMessageBox.information(parent, tr("Rapport copié"),
+                                tr("Le rapport est copié. Collez-le dans un e-mail au support."))
     elif retry_btn is not None and box.clickedButton() is retry_btn:
         retry()
 
@@ -155,7 +154,7 @@ def title_label(text: str) -> QLabel:
 def help_button(parent: QWidget, title: str, text: str) -> QToolButton:
     btn = QToolButton(parent)
     btn.setText("?")
-    btn.setToolTip("Aide")
+    btn.setToolTip(tr("Aide"))
     btn.setFixedSize(28, 28)
     btn.clicked.connect(lambda: QMessageBox.information(parent, title, text))
     return btn

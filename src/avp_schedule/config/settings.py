@@ -171,6 +171,7 @@ class AppConfig(BaseModel):
     )
     fallback_content: str = DEFAULT_FALLBACK_CONTENT
     link_rules: list[LinkRule] = Field(default_factory=list)
+    language: str | None = None  # langue de l'interface : « fr », « en », ou None (celle du système)
     check_updates: bool = True  # vérifier au démarrage s'il existe une nouvelle version
     skipped_version: str | None = None  # version que l'utilisateur a choisi d'ignorer
     first_run_done: bool = False
@@ -289,6 +290,15 @@ class FilmEntry(BaseModel):
     content: str
     tmdb_id: int | None = None
     custom_video: bool = False
+    # Fiche du film, pour l'écran Planning et le PDF (résumé en anglais quand il existe).
+    poster_url: str | None = None
+    synopsis: str | None = None  # dans la langue du pays du cinéma
+    synopsis_en: str | None = None
+    title_en: str | None = None
+    genres: list[str] = Field(default_factory=list)
+    year: int | None = None
+    duration_min: int | None = None
+    director: str | None = None
 
 
 class FilmCatalog(BaseModel):
@@ -306,6 +316,14 @@ class FilmCatalog(BaseModel):
         self.films[key] = entry
         self.history[title_key(entry.sheet_title)] = entry.content
         self.history_titles[title_key(entry.sheet_title)] = entry.sheet_title
+
+    def entry_for_title(self, title: str) -> FilmEntry | None:
+        """Fiche d'un film d'après le titre écrit dans le classeur."""
+        k = title_key(title)
+        for e in self.films.values():
+            if title_key(e.sheet_title) == k or (e.title_en and title_key(e.title_en) == k):
+                return e
+        return None
 
     def from_history(self, *titles: str | None) -> tuple[str, str] | None:
         """(titre du classeur, vidéo) d'un film déjà vu dans le classeur."""

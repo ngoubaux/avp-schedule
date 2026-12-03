@@ -45,10 +45,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .. import posters
+from ..domain.content import title_key
 from ..domain.planning_view import CinemaView, WeekView, from_sheet
-from ..domain.week import french_label, week_days
+from ..domain.week import english_date, english_label, week_days, week_label
+from ..i18n import is_english, tr
+from ..i18n_en import EN
+from .films_panel import FilmStrip, paint_films_page, pick_description, short_text, summaries
 from ..excel import reader
-from .common import Page, show_error
+from .common import Page, run_task, show_error
 from .links import edit_cinema_link
 from .state import AppState
 
@@ -67,6 +72,7 @@ EXTRA_COLORS = ["#ec4647", "#8a8a8a"]
 DARK_TEXT_ON = {"#f2a600"}  # texte foncé sur le jaune
 WARNING = QColor("#f59e0b")
 DAY_SHORT = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."]
+DAY_SHORT_EN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 
 def content_color(content: str | None, library: list[str]) -> QColor:
@@ -109,6 +115,8 @@ class TimelineWidget(QWidget):
         self.search = ""
         self.library: list[str] = []
         self.hits: list[Hit] = []
+        self.english = False  # PDF : toujours en anglais, quelle que soit la langue de l'interface
+        self.descriptions: dict[str, str] = {}  # clé de titre → court résumé (infobulles)
         self.setMouseTracking(True)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
@@ -159,7 +167,7 @@ class TimelineWidget(QWidget):
         self.hits = []
         if not self.view:
             p.setPen(muted)
-            p.drawText(QRectF(0, 0, width, 100), Qt.AlignCenter, "Aucune semaine à afficher.")
+            p.drawText(QRectF(0, 0, width, 100), Qt.AlignCenter, self.t("Aucune semaine à afficher."))
             return
         x0 = self.NAME_W
         plot_w = max(200, width - x0 - 12)
@@ -182,7 +190,7 @@ class TimelineWidget(QWidget):
             for d, day in enumerate(week_days(self.view.week_start)):
                 r = QRectF(x0 + d * col_w, 2, col_w, self.AXIS_H - 4)
                 p.setPen(fg if d == self.day else muted)
-                p.drawText(r, Qt.AlignCenter, f"{DAY_SHORT[day.weekday()]} {day.day}")
+                p.drawText(r, Qt.AlignCenter, self.day_short(day))
 
         y = self.AXIS_H + 4
         bold = QFont(f)
@@ -219,15 +227,15 @@ class TimelineWidget(QWidget):
         name = cv.name + ("  ↗" if cv.url else "")
         text = QFontMetrics(f).elidedText(name, Qt.ElideRight, int(r.width() - 14))
         p.drawText(r.adjusted(10, 0, 0, 0), Qt.AlignVCenter | Qt.AlignLeft, text)
-        tip = (f"{cv.name}\nClic : ouvrir le site du cinéma · clic droit : modifier le lien" if cv.url
-               else f"{cv.name}\nClic droit : ajouter le lien du site")
+        tip = (self.t("{name}\nClic : ouvrir le site du cinéma · clic droit : modifier le lien", name=cv.name) if cv.url
+               else self.t("{name}\nClic droit : ajouter le lien du site", name=cv.name))
         self.hits.append(Hit(r, tip, cv.url, cinema=cv.name))
         if cv.notes:
             dot = QRectF(r.right() - 4, r.center().y() - 4, 8, 8)
             p.setBrush(WARNING)
             p.setPen(Qt.NoPen)
             p.drawEllipse(dot)
-            self.hits.append(Hit(dot.adjusted(-6, -6, 6, 6), "À vérifier :\n• " + "\n• ".join(cv.notes)))
+            self.hits.append(Hit(dot.adjusted(-6, -6, 6, 6), self.t("À vérifier :\n• ") + "\n• ".join(cv.notes)))
 
     def _x(self, minutes: int, row: QRectF, lo: int, hi: int) -> float:
         span = (hi - lo) * 60
@@ -252,19 +260,19 @@ class TimelineWidget(QWidget):
         p.setFont(font)
         if not cv.has_wall:
             p.setPen(muted)
-            p.drawText(row.adjusted(8, 0, 0, 0), Qt.AlignVCenter, "Sans mur d'images")
+            p.drawText(row.adjusted(8, 0, 0, 0), Qt.AlignVCenter, self.t("Sans mur d'images"))
             return
         if not blocks:
             if cv.manual:
                 films = ", ".join(f for f, _ in cv.films[:3]) + ("…" if len(cv.films) > 3 else "")
-                self._empty_bar(p, cv, row, muted, "✎ Saisie manuelle — horaires à compléter dans Excel"
+                self._empty_bar(p, cv, row, muted, self.t("✎ Saisie manuelle — horaires à compléter dans Excel")
                                 + (f"  ({films})" if films else ""))
-                self.hits.append(Hit(row, f"{cv.name} : saisie manuelle.\nFilms prévus : "
+                self.hits.append(Hit(row, self.t("{name} : saisie manuelle.\nFilms prévus : ", name=cv.name)
                                      + ("\n• " + "\n• ".join(f"{f} — {c or '?'}" for f, c in cv.films)
                                         if cv.films else "aucun")))
             else:
                 p.setPen(muted)
-                text = " · ".join(cv.remarks) if cv.remarks and cv.empty else "Pas de séance Dolby ce jour"
+                text = " · ".join(cv.remarks) if cv.remarks and cv.empty else self.t("Pas de séance Dolby ce jour")
                 p.drawText(row.adjusted(8, 0, 0, 0), Qt.AlignVCenter, text)
             return
         dim = bool(self.search) and self.search.casefold() not in cv.name.casefold()
@@ -289,7 +297,7 @@ class TimelineWidget(QWidget):
                 c = QColor(self.palette().color(QPalette.Base))
                 c.setAlpha(120)
                 p.fillRect(fade, c)
-            label = ("⚠ vidéo à choisir — " if b.to_check else "") + b.film
+            label = (self.t("⚠ vidéo à choisir — ") if b.to_check else "") + b.film
             p.setPen(QColor("#5a3a00") if b.to_check else text_on(fill))
             text = QFontMetrics(font).elidedText(label, Qt.ElideRight, int(r.width() - 10))
             if r.width() > 28:
@@ -308,11 +316,11 @@ class TimelineWidget(QWidget):
                 hatch = QColor(muted)
                 hatch.setAlpha(70)
                 p.fillRect(cell.adjusted(1, 1, -1, -1), QBrush(hatch, Qt.BDiagPattern))
-                self.hits.append(Hit(cell, f"{cv.name} : horaires à compléter dans Excel"))
+                self.hits.append(Hit(cell, self.t("{name} : horaires à compléter dans Excel", name=cv.name)))
             elif cv.remarks and cv.empty:
                 self.hits.append(Hit(cell, f"{cv.name} : " + " · ".join(cv.remarks)))
             else:
-                self.hits.append(Hit(cell, f"{cv.name} : pas de séance Dolby ce jour"))
+                self.hits.append(Hit(cell, self.t("{name} : pas de séance Dolby ce jour", name=cv.name)))
             return
         for b in blocks:
             x1 = self._x(b.start, cell, lo, hi) if not b.all_day else cell.left()
@@ -330,13 +338,27 @@ class TimelineWidget(QWidget):
             p.drawRoundedRect(r, 2, 2)
             self.hits.append(Hit(r, self._tip(cv, b, d)))
 
+    def t(self, text: str, **values) -> str:
+        """Texte de la frise : anglais pour le PDF, sinon langue de l'interface."""
+        if self.english:
+            out = EN.get(text, text)
+            return out.format(**values) if values else out
+        return tr(text, **values)
+
+    def day_short(self, d: date) -> str:
+        names = DAY_SHORT_EN if (self.english or is_english()) else DAY_SHORT
+        return f"{names[d.weekday()]} {d.day}"
+
     def _tip(self, cv: CinemaView, b, d: int | None = None) -> str:
         day = ""
         if self.view is not None:
             dd = self.view.week_start + timedelta(days=self.day if d is None else d)
-            day = f"{DAY_SHORT[dd.weekday()]} {dd.day}/{dd.month} — "
-        video = "⚠ vidéo à choisir" if b.to_check else b.content
-        return f"{b.film}\nVidéo du mur : {video}\n{day}{b.label_time()}\n{cv.name}"
+            day = f"{self.day_short(dd)}/{dd.month} — "
+        video = self.t("⚠ vidéo à choisir") if b.to_check else b.content
+        desc = self.descriptions.get(title_key(b.film), "")
+        tip = self.t("{film}\nVidéo du mur : {video}\n{day}{time}\n{cinema}", film=b.film, video=video,
+                     day=day, time=b.label_time(english=self.english or is_english()), cinema=cv.name)
+        return tip + (f"\n\n{desc}" if desc else "")
 
     # -- interactions --
     def _hit(self, pos) -> Hit | None:
@@ -363,9 +385,9 @@ class TimelineWidget(QWidget):
         if h is None:
             return
         menu = QMenu(self)
-        open_act = menu.addAction("Ouvrir le site")
+        open_act = menu.addAction(self.t("Ouvrir le site"))
         open_act.setEnabled(bool(h.url))
-        edit_act = menu.addAction("Modifier le lien…" if h.url else "Ajouter le lien du site…")
+        edit_act = menu.addAction(self.t("Modifier le lien…") if h.url else self.t("Ajouter le lien du site…"))
         chosen = menu.exec(e.globalPos())
         if chosen is open_act and h.url:
             QDesktopServices.openUrl(QUrl(h.url))
@@ -403,11 +425,8 @@ class PlanningPage(Page):
 
     def __init__(self, state: AppState):
         super().__init__(
-            "Planning de la semaine",
-            "Ce que le mur d'images diffuse, cinéma par cinéma. Chaque bloc est un film, coloré "
-            "selon sa vidéo. Survolez un bloc pour les détails, cliquez sur un cinéma pour ouvrir "
-            "son site. Les flèches changent de semaine ; « Exporter en PDF » prépare un document "
-            "à partager.",
+            tr("Planning de la semaine"),
+            tr("Ce que le mur d'images diffuse, cinéma par cinéma. Chaque bloc est un film, coloré selon sa vidéo. Survolez un bloc pour les détails, cliquez sur un cinéma pour ouvrir son site. Les flèches changent de semaine ; « Exporter en PDF » prépare un document à partager."),
         )
         self.state = state
         self.weeks: list[tuple[date, object]] = []  # (début, feuille) du classeur
@@ -418,10 +437,10 @@ class PlanningPage(Page):
         # Navigation de semaine
         nav = QHBoxLayout()
         self.prev_btn = QPushButton("◀")
-        self.prev_btn.setToolTip("Semaine précédente")
+        self.prev_btn.setToolTip(tr("Semaine précédente"))
         self.prev_btn.clicked.connect(lambda: self._go(+1))
         self.next_btn = QPushButton("▶")
-        self.next_btn.setToolTip("Semaine suivante")
+        self.next_btn.setToolTip(tr("Semaine suivante"))
         self.next_btn.clicked.connect(lambda: self._go(-1))
         self.week_label = QLabel()
         f = self.week_label.font()
@@ -444,7 +463,7 @@ class PlanningPage(Page):
         # Vue, jour, recherche
         tools = QHBoxLayout()
         self.mode_group = QButtonGroup(self)
-        for i, (label, mode) in enumerate((("Journée", "day"), ("Semaine", "week"))):
+        for i, (label, mode) in enumerate(((tr("Journée"), "day"), (tr("Semaine"), "week"))):
             b = QPushButton(label)
             b.setCheckable(True)
             b.setChecked(i == 0)
@@ -463,12 +482,17 @@ class PlanningPage(Page):
             tools.addWidget(b)
         tools.addStretch(1)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Rechercher un cinéma ou un film…")
+        self.search.setPlaceholderText(tr("Rechercher un cinéma ou un film…"))
         self.search.setClearButtonEnabled(True)
         self.search.setMinimumWidth(240)
         self.search.textChanged.connect(self._search)
         tools.addWidget(self.search)
         lay.addLayout(tools)
+
+        # Films de la semaine : affiches, vidéo du mur, court résumé
+        self.films_strip = FilmStrip()
+        self.films_strip.film_clicked.connect(self._film_clicked)
+        lay.addWidget(self.films_strip)
 
         # Frise
         self.timeline = TimelineWidget()
@@ -484,13 +508,13 @@ class PlanningPage(Page):
         self.legend.setSpacing(14)
         bottom.addLayout(self.legend)
         bottom.addStretch(1)
-        back = QPushButton("Retour")
+        back = QPushButton(tr("Retour"))
         back.clicked.connect(self.back.emit)
         bottom.addWidget(back)
-        self.excel_btn = QPushButton("Ouvrir dans Excel")
+        self.excel_btn = QPushButton(tr("Ouvrir dans Excel"))
         self.excel_btn.clicked.connect(self._open_excel)
         bottom.addWidget(self.excel_btn)
-        pdf = QPushButton("Exporter en PDF…")
+        pdf = QPushButton(tr("Exporter en PDF…"))
         pdf.clicked.connect(self._export_pdf)
         bottom.addWidget(pdf)
         lay.addLayout(bottom)
@@ -537,8 +561,7 @@ class PlanningPage(Page):
     def _edit_link(self, name: str) -> None:
         cc = self.state.config.find_cinema(name, self.state.region.name)
         if cc is None:
-            QMessageBox.information(self, "Site web", f"« {name} » n'est pas dans la liste des cinémas "
-                                    "de cette région (Paramètres → Cinémas).")
+            QMessageBox.information(self, tr("Site web"), tr("« {name} » n'est pas dans la liste des cinémas de cette région (Paramètres → Cinémas).", name=name))
             return
         if edit_cinema_link(self, self.state.config, cc):
             self.state.config.save()
@@ -556,25 +579,47 @@ class PlanningPage(Page):
         self.next_btn.setEnabled(self.draft is None and self.index > 0)
         self.excel_btn.setEnabled(self.state.workbook is not None)
         if view is None:
-            self.week_label.setText("Aucune semaine dans le classeur")
+            self.week_label.setText(tr("Aucune semaine dans le classeur"))
             self.timeline.set_view(None, [])
             return
-        prefix = "Aperçu — " if view.draft else ""
-        self.week_label.setText(f"{prefix}{view.region} — semaine {french_label(view.week_start)}")
+        prefix = tr("Aperçu — ") if view.draft else ""
+        self.week_label.setText(tr("{prefix}{region} — semaine {v}", prefix=prefix, region=view.region, v=week_label(view.week_start)))
         today = date.today()
         days = week_days(view.week_start)
         for d, (b, day) in enumerate(zip(self.day_buttons, days)):
-            b.setText(f"{DAY_SHORT[day.weekday()]} {day.day}")
+            b.setText(self.timeline.day_short(day))
         if self.timeline.view is None or self.timeline.view.week_start != view.week_start:
             self.timeline.day = days.index(today) if today in days else 0
         self.day_buttons[self.timeline.day].setChecked(True)
         st = view.stats()
-        self.chip_cinemas.set(f"{st['auto']}/{st['cinemas']}", "cinémas programmés")
-        self.chip_films.set(st["films"], f"film{'s' if st['films'] > 1 else ''} à l'affiche")
-        self.chip_manual.set(st["manual_todo"], "à compléter à la main", warn=st["manual_todo"] > 0)
-        self.chip_check.set(st["to_check"], "point(s) à vérifier", warn=st["to_check"] > 0)
+        self.chip_cinemas.set(f"{st['auto']}/{st['cinemas']}", tr("cinémas programmés"))
+        self.chip_films.set(st["films"], tr("film{v} à l'affiche", v='s' if st['films'] > 1 else ''))
+        self.chip_manual.set(st["manual_todo"], tr("à compléter à la main"), warn=st["manual_todo"] > 0)
+        self.chip_check.set(st["to_check"], tr("point(s) à vérifier"), warn=st["to_check"] > 0)
         self.timeline.set_view(view, self.state.config.contents)
         self._legend(view)
+        self._films(view)
+
+    def _films(self, view: WeekView) -> None:
+        english = is_english()
+        self.films = summaries(view, self.state.catalog, self.state.plan if view.draft else None)
+        self.timeline.descriptions = {title_key(s.title): short_text(pick_description(s, english), 220)
+                                      for s in self.films}
+        texts = {"card_tip": tr("Cliquez pour ne montrer que ce film dans le planning"),
+                 "no_video": tr("vidéo à choisir"),
+                 "cinemas": lambda n: tr("{n} cinéma", n=n) if n == 1 else tr("{n} cinémas", n=n)}
+        library = self.state.config.contents
+        self.films_strip.set_films(self.films, lambda c: content_color(c, library), english, texts)
+        urls = [s.poster_url for s in self.films if s.poster_url]
+        ready = {u: posters.cached(u) for u in urls}
+        self.films_strip.set_posters({u: d for u, d in ready.items() if d})
+        missing = [u for u, d in ready.items() if not d]
+        if missing:
+            run_task(posters.fetch_many, missing, on_done=self.films_strip.set_posters,
+                     on_error=lambda _e: None)
+
+    def _film_clicked(self, title: str) -> None:
+        self.search.setText("" if self.search.text() == title else title)
 
     def _legend(self, view: WeekView) -> None:
         while self.legend.count():
@@ -614,29 +659,46 @@ class PlanningPage(Page):
         view = self.current_view()
         if view is None:
             return
-        default = Path.home() / f"Planning mur {view.region} {view.week_start:%d-%m-%Y}.pdf"
-        path, _ = QFileDialog.getSaveFileName(self, "Exporter en PDF", str(default), "PDF (*.pdf)")
+        default = Path.home() / tr("Planning mur {region} {week_start:%d-%m-%Y}.pdf", region=view.region, week_start=view.week_start)
+        path, _ = QFileDialog.getSaveFileName(self, tr("Exporter en PDF"), str(default), tr("PDF (*.pdf)"))
         if not path:
             return
         try:
-            export_pdf(view, Path(path), self.state.config.contents)
+            export_pdf(view, Path(path), self.state.config.contents,
+                       summaries(view, self.state.catalog, self.state.plan if view.draft else None))
         except Exception as e:  # noqa: BLE001
             show_error(self, e)
             return
-        QMessageBox.information(self, "PDF créé", f"Le planning est enregistré :\n{path}")
+        QMessageBox.information(self, tr("PDF créé"), tr("Le planning est enregistré :\n{path}", path=path))
         QDesktopServices.openUrl(QUrl.fromLocalFile(path))
 
 
-def export_pdf(view: WeekView, path: Path, library: list[str]) -> int:
-    """PDF A4 paysage : vue semaine puis une page par jour. Renvoie le nombre de pages."""
+def export_pdf(view: WeekView, path: Path, library: list[str], films=None) -> int:
+    """PDF A4 paysage, **en anglais** (destinataires du classeur) : films de la semaine,
+    vue semaine, puis une page par jour. Renvoie le nombre de pages."""
     writer = QPdfWriter(str(path))
     writer.setPageSize(QPageSize(QPageSize.A4))
     writer.setPageOrientation(QPageLayout.Landscape)
     writer.setResolution(110)
-    writer.setTitle(f"Planning mur d'images — {view.region} — {french_label(view.week_start)}")
+    writer.setTitle(tr("Wall schedule — {region} — {v}", region=view.region, v=english_label(view.week_start)))
     p = QPainter(writer)
     page = writer.pageLayout().paintRectPixels(writer.resolution())
+    pages = 0
+    if films:
+        from .. import posters as poster_cache
+
+        images = poster_cache.fetch_many([s.poster_url for s in films if s.poster_url])
+        per_page = 8
+        for i in range(0, len(films), per_page):
+            if pages:
+                writer.newPage()
+            paint_films_page(p, QRectF(page), films[i:i + per_page], images,
+                             lambda c: content_color(c, library),
+                             tr("{region} — films this week ({v})", region=view.region, v=english_label(view.week_start)))
+            pages += 1
     w = TimelineWidget()
+    w.english = True
+    w.descriptions = {title_key(s.title): short_text(pick_description(s, True), 220) for s in (films or [])}
     light = QPalette()
     light.setColor(QPalette.Base, QColor("#ffffff"))
     light.setColor(QPalette.Text, QColor("#111111"))
@@ -644,15 +706,14 @@ def export_pdf(view: WeekView, path: Path, library: list[str]) -> int:
     w.setPalette(light)  # papier : toujours clair, même si l'écran est en mode sombre
     w.resize(page.width(), 400)
     w.set_view(view, library)
-    pages = 0
     for mode, day in [("week", 0)] + [("day", d) for d in range(7)]:
         w.mode, w.day = mode, day
         w._resize()
         if pages:
             writer.newPage()
-        title = (f"{view.region} — semaine {french_label(view.week_start)}" if mode == "week" else
-                 f"{view.region} — {DAY_SHORT[(view.week_start + timedelta(days=day)).weekday()]} "
-                 f"{(view.week_start + timedelta(days=day)):%d/%m/%Y}")
+        dd = view.week_start + timedelta(days=day)
+        title = (tr("{region} — week {v}", region=view.region, v=english_label(view.week_start)) if mode == "week" else
+                 f"{view.region} — {english_date(dd)}")
         f = QFont()
         f.setPointSize(14)
         f.setBold(True)

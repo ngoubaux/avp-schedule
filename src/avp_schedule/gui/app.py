@@ -8,7 +8,7 @@ import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QTimer, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget
 
@@ -20,6 +20,7 @@ from .planning import PlanningPage
 from .preview import PreviewPage
 from .settings_dialog import SettingsDialog
 from .state import AppState
+from ..i18n import language, set_language, tr
 
 
 def setup_logging() -> None:
@@ -35,7 +36,7 @@ class MainWindow(QMainWindow):
     def __init__(self, state: AppState | None = None):
         super().__init__()
         self.state = state or AppState.load()
-        self.setWindowTitle(f"AVP Schedule {__version__}")
+        self.setWindowTitle(tr("AVP Schedule {__version__}", __version__=__version__))
         self.resize(1200, 760)
 
         self.stack = QStackedWidget()
@@ -100,11 +101,17 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentWidget(self.planning)
         self.planning.show_draft(from_plan(self.state.plan))
 
+    language_changed = Signal()
+
     def open_settings(self, tab: str | None = None) -> None:
+        before = language()
         dlg = SettingsDialog(self, self.state, first_run=not self.state.config.first_run_done)
         if tab:
             dlg.show_tab(tab)
         if dlg.exec():
+            if set_language(self.state.config.language) != before:
+                self.language_changed.emit()  # la fenêtre est reconstruite dans la nouvelle langue
+                return
             self.home.refresh()
 
 
@@ -119,14 +126,27 @@ def main() -> int:
     if f.pointSizeF() < 11:
         f.setPointSizeF(11)
         app.setFont(f)
-    win = MainWindow()
+    state = AppState.load()
+    set_language(state.config.language)
+    windows = {"main": None}
+
+    def build() -> None:
+        old = windows["main"]
+        win = MainWindow(state)
+        win.language_changed.connect(build)
+        if old is not None:
+            win.setGeometry(old.geometry())
+            old.close()
+            old.deleteLater()
+        windows["main"] = win
+        win.show()
 
     def excepthook(exc_type, exc, tb):
         logging.getLogger("avp_schedule").error("Erreur non gérée", exc_info=(exc_type, exc, tb))
-        show_error(win, exc)
+        show_error(windows["main"], exc)
 
     sys.excepthook = excepthook
-    win.show()
+    build()
     if os.environ.get("AVP_SCHEDULE_SMOKE_TEST"):
         # Vérification de l'exécutable en CI : la fenêtre s'ouvre puis se ferme.
         QTimer.singleShot(2000, app.quit)

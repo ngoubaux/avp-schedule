@@ -300,9 +300,13 @@ On y accède de trois façons :
 
 ![Planning — journée](docs/images/8-planning-journee.png)
 
+- **Films de la semaine**, en haut : une carte par film, avec son **affiche**, sa vidéo du mur,
+  le nombre de cinémas qui le programment, l'année, la durée, les genres et un **court résumé**.
+  **Cliquez sur une carte** pour ne montrer que ce film dans le planning, et recliquez pour tout
+  revoir.
 - **Chaque bloc est un film**, de la couleur de sa **vidéo du mur** (la légende est en bas), avec
   son titre. Un bloc qui s'estompe à droite dure jusqu'à la fin de journée (`eod`).
-- **Survolez un bloc** pour voir le film, la vidéo, le jour et les horaires.
+- **Survolez un bloc** pour voir le film, la vidéo, le jour, les horaires et le résumé du film.
 - **Cliquez sur le nom d'un cinéma** (signe ↗) pour ouvrir son site et vérifier les horaires.
 - **Vue Journée** : choisissez le jour avec les boutons (mer. 2, jeu. 3…). Elle s'ouvre sur
   aujourd'hui quand la semaine est en cours.
@@ -320,11 +324,24 @@ On y accède de trois façons :
   Les chiffres en orange demandent une action.
 - Les **hachures grises** indiquent un cinéma en saisie manuelle dont les horaires sont encore à
   compléter dans Excel. Le **point orange** à côté d'un nom signale une remarque (survolez-le).
-- **Exporter en PDF…** : un document A4 avec la vue de la semaine puis une page par jour, à
-  envoyer au programmateur ou à imprimer.
+- **Exporter en PDF…** : un document A4 **en anglais**, pour les destinataires du classeur, à
+  envoyer au programmateur ou à imprimer. Il contient :
+  1. une page « films this week », avec les affiches, la vidéo du mur et un résumé ;
+  2. la vue de la semaine ;
+  3. une page par jour.
 - **Ouvrir dans Excel** : ouvre le classeur pour compléter ou corriger.
 
 ![Planning — semaine](docs/images/9-planning-semaine.png)
+
+## Langue : français ou anglais
+
+- **L'interface** s'affiche en français ou en anglais : **Paramètres → Général → Langue de
+  l'interface**. Le changement est immédiat. Par défaut, c'est la langue de l'ordinateur.
+- **Le classeur Excel reste toujours en anglais** (jours, « eod », « Content »…), comme le **PDF
+  à partager** : ils sont destinés à des personnes anglophones.
+- **Les résumés des films** sont pris en anglais quand le film existe aussi aux États-Unis ou au
+  Royaume-Uni, ce qui est le cas de la plupart des films. Sinon, ils sont dans la langue du pays
+  du cinéma.
 
 ## Classeur partagé avec l'équipe
 
