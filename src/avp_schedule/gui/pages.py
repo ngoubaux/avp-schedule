@@ -213,7 +213,7 @@ class HomePage(Page):
         p = Path(path)
         try:
             if not region.cinemas:
-                n = service.import_cinemas(p, region, self.state.config.contents)
+                n = service.import_cinemas(p, region, self.state.config.contents, self.state.config)
                 log.info("%d cinémas importés du classeur pour %s", n, region.name)
             service.import_history(p, self.state.config, self.state.catalog)
         except Exception as e:  # noqa: BLE001

@@ -46,6 +46,7 @@ from ..config.settings import (
     import_bundle,
 )
 from .common import run_task, show_error
+from .links import edit_cinema_link
 from .state import AppState
 
 
@@ -444,7 +445,7 @@ class SettingsDialog(QDialog):
             return
         reg.workbook = path
         try:
-            n = service.import_cinemas(Path(path), reg, self.cfg.contents)
+            n = service.import_cinemas(Path(path), reg, self.cfg.contents, self.cfg)
             service.import_history(Path(path), self.cfg, self.state.catalog)
         except Exception as e:  # noqa: BLE001
             show_error(self, e)
@@ -510,7 +511,8 @@ class SettingsDialog(QDialog):
         expl = QLabel("Cette liste est reprise chaque semaine, dans cet ordre. « Automatique » : "
                       "horaires calculés avec le service des séances (cinéma relié). « Saisie "
                       "manuelle » : la ligne est préparée, l'équipe complète les horaires. Décochez "
-                      "« Mur » pour un cinéma « NO AVP ». Double-cliquez sur un site pour l'ouvrir.")
+                      "« Mur » pour un cinéma « NO AVP ». Double-cliquez sur un site pour modifier "
+                      "son lien (ex. page filtrée sur les séances Dolby).")
         expl.setWordWrap(True)
         lay.addWidget(expl)
         self.cin = QTableWidget(0, 7)
@@ -532,6 +534,7 @@ class SettingsDialog(QDialog):
         row = QHBoxLayout()
         for label, fn in (("Ajouter…", self._add_cinema), ("Relier au service…", self._link),
                           ("Salle Dolby…", self._detect_room),
+                          ("Modifier le lien…", self._edit_link),
                           ("Ouvrir le site", self._open_site), ("Changer de section…", self._move_section),
                           ("Retirer", self._remove), ("▲", lambda: self._move(-1)),
                           ("▼", lambda: self._move(1))):
@@ -621,8 +624,9 @@ class SettingsDialog(QDialog):
                             "Atmos ni Dolby Vision). Double-clic ou « Salle Dolby… » pour la choisir.")
             room.setFlags(room.flags() & ~Qt.ItemIsEditable)
             self.cin.setItem(r, 3, room)
-            site = QTableWidgetItem(c.url or "")
-            site.setToolTip("Adresse de la page des séances du cinéma (double-clic : ouvrir)")
+            site = QTableWidgetItem(c.url or "— ajouter un lien —")
+            site.setToolTip(f"{c.url or 'Aucun site'}\nDouble-clic : modifier le lien")
+            site.setFlags(site.flags() & ~Qt.ItemIsEditable)
             self.cin.setItem(r, 4, site)
             box = QCheckBox()
             box.setChecked(c.has_wall)
@@ -648,15 +652,10 @@ class SettingsDialog(QDialog):
         c = cins[item.row()]
         if item.column() == 0:
             c.name = item.text().strip() or c.name
-        elif item.column() == 4:
-            url = item.text().strip()
-            if url and not url.lower().startswith(("http://", "https://")):
-                url = "https://" + url
-            c.url = url or None
 
     def _cinema_double_click(self, item: QTableWidgetItem) -> None:
-        if item.column() == 4 and item.text().strip():
-            QDesktopServices.openUrl(QUrl(item.text().strip()))
+        if item.column() == 4:
+            self._edit_link()
         elif item.column() == 3:
             self._detect_room()
 
@@ -671,6 +670,15 @@ class SettingsDialog(QDialog):
             return
         if RoomDialog(self, c).exec():
             self._fill_cinemas()
+
+    def _edit_link(self) -> None:
+        r = self._current()
+        if r < 0:
+            QMessageBox.information(self, "Site web", "Sélectionnez d'abord un cinéma dans la liste.")
+            return
+        if edit_cinema_link(self, self.cfg, self._cins()[r]):
+            self._fill_cinemas()
+            self.cin.selectRow(r)
 
     def _open_site(self) -> None:
         r = self._current()
@@ -721,7 +729,7 @@ class SettingsDialog(QDialog):
             c.api_id, c.api_label = dlg.result.id, dlg.result.label
             c.country = dlg.result.country or dlg.country
             c.mode = AUTO
-            c.url = c.url or dlg.result.website
+            c.url = c.url or self.cfg.apply_link_rules(dlg.result.website)
             self._fill_cinemas()
 
     def _remove(self) -> None:
@@ -803,12 +811,18 @@ class SettingsDialog(QDialog):
             it = QListWidgetItem(v)
             it.setFlags(it.flags() | Qt.ItemIsEditable)
             self.videos.addItem(it)
+        self._video_names = list(self.cfg.contents)
+        self._video_renames: dict[str, str] = {}  # ancien nom → nouveau (reporté aux films)
+        self.videos.itemChanged.connect(lambda _it: self._videos_changed())
         left.addWidget(self.videos, 1)
+        hint = QLabel("Double-cliquez sur une vidéo pour la renommer.")
+        hint.setStyleSheet("color:gray")
+        left.addWidget(hint)
         row = QHBoxLayout()
         add = QPushButton("Ajouter")
         add.clicked.connect(self._add_video)
         rm = QPushButton("Retirer")
-        rm.clicked.connect(lambda: self.videos.takeItem(self.videos.currentRow()))
+        rm.clicked.connect(self._remove_video)
         row.addWidget(add)
         row.addWidget(rm)
         left.addLayout(row)
@@ -826,7 +840,7 @@ class SettingsDialog(QDialog):
         right.addWidget(self.rules, 1)
         row2 = QHBoxLayout()
         b = QPushButton("Ajouter une règle")
-        b.clicked.connect(lambda: self._add_rule_row("", self.cfg.fallback_content))
+        b.clicked.connect(lambda: self._add_rule_row("", self.fallback.currentText()))
         row2.addWidget(b)
         b2 = QPushButton("Retirer la règle")
         b2.clicked.connect(lambda: self.rules.removeRow(self.rules.currentRow()))
@@ -842,19 +856,62 @@ class SettingsDialog(QDialog):
         lay.addLayout(right, 2)
         return w
 
+    def _video_list(self) -> list[str]:
+        names = [self.videos.item(i).text().strip() for i in range(self.videos.count())]
+        return [n for n in names if n]
+
     def _add_video(self) -> None:
+        self.videos.blockSignals(True)
         it = QListWidgetItem("Nouvelle vidéo")
         it.setFlags(it.flags() | Qt.ItemIsEditable)
         self.videos.addItem(it)
+        self.videos.blockSignals(False)
+        self._videos_changed()
+        self.videos.setCurrentItem(it)
         self.videos.editItem(it)
+
+    def _remove_video(self) -> None:
+        row = self.videos.currentRow()
+        if row < 0:
+            return
+        self.videos.takeItem(row)
+        self._videos_changed()
+
+    def _videos_changed(self) -> None:
+        """Met à jour toutes les listes qui proposent une vidéo (règles, « Sinon »)."""
+        names = self._video_list()
+        old = self._video_names
+        renames: dict[str, str] = {}
+        if len(names) == len(old):
+            renames = {o: n for o, n in zip(old, names) if o != n}
+        for o, n in renames.items():
+            # Renommages successifs : « A » → « B » → « C » donne « A » → « C ».
+            for k, v in list(self._video_renames.items()):
+                if v == o:
+                    self._video_renames[k] = n
+            self._video_renames.setdefault(o, n)
+        self._video_names = names
+
+        def refill(combo: QComboBox) -> None:
+            current = renames.get(combo.currentText(), combo.currentText())
+            combo.blockSignals(True)
+            combo.clear()
+            combo.addItems(names)
+            combo.setCurrentText(current if current in names else (names[0] if names else ""))
+            combo.blockSignals(False)
+
+        for r in range(self.rules.rowCount()):
+            refill(self.rules.cellWidget(r, 1))
+        refill(self.fallback)
 
     def _add_rule_row(self, genres: str, content: str) -> None:
         r = self.rules.rowCount()
         self.rules.insertRow(r)
         self.rules.setItem(r, 0, QTableWidgetItem(genres))
         combo = QComboBox()
-        combo.addItems(self.cfg.contents)
-        combo.setCurrentText(content)
+        names = self._video_list() if hasattr(self, "videos") else list(self.cfg.contents)
+        combo.addItems(names)
+        combo.setCurrentText(content if content in names else (names[0] if names else ""))
         self.rules.setCellWidget(r, 1, combo)
 
     # --- Général ---
@@ -975,8 +1032,18 @@ class SettingsDialog(QDialog):
             return
         if not self._store_key():
             return
-        contents = [self.videos.item(i).text().strip() for i in range(self.videos.count())]
-        self.cfg.contents = [c for c in contents if c]
+        self.cfg.contents = self._video_list()
+        # Vidéo renommée : les films déjà validés suivent.
+        for old, new in self._video_renames.items():
+            if old != new and new in self.cfg.contents:
+                for entry in self.state.catalog.films.values():
+                    if entry.content == old:
+                        entry.content = new
+                for k, v in list(self.state.catalog.history.items()):
+                    if v == old:
+                        self.state.catalog.history[k] = new
+        if self._video_renames:
+            self.state.catalog.save()
         rules = []
         for r in range(self.rules.rowCount()):
             g = self.rules.item(r, 0).text() if self.rules.item(r, 0) else ""

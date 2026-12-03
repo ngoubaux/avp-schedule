@@ -85,6 +85,13 @@ class GenreRule(BaseModel):
     content: str
 
 
+class LinkRule(BaseModel):
+    """Fin d'adresse à ajouter aux sites d'un domaine (ex. pathe.fr → /filters/tags-dolby)."""
+
+    host: str
+    suffix: str
+
+
 # Pays couverts par l'API Cinéma.
 COUNTRIES = {
     "FR": "France",
@@ -163,7 +170,55 @@ class AppConfig(BaseModel):
         default_factory=lambda: [GenreRule(genres=g, content=c) for g, c in DEFAULT_GENRE_RULES]
     )
     fallback_content: str = DEFAULT_FALLBACK_CONTENT
+    link_rules: list[LinkRule] = Field(default_factory=list)
     first_run_done: bool = False
+
+    # -- liens des cinémas --
+    def all_cinemas(self) -> list[CinemaConfig]:
+        return [c for r in self.regions for c in r.cinemas]
+
+    def find_cinema(self, name: str, region: str | None = None) -> CinemaConfig | None:
+        regions = [self.get_region(region)] if region else self.regions
+        key = " ".join(name.split()).casefold()
+        for r in regions:
+            for c in (r.cinemas if r else []):
+                if " ".join(c.name.split()).casefold() == key:
+                    return c
+        return None
+
+    def set_cinema_url(self, cinema: CinemaConfig, url: str | None) -> tuple[str, str, list[CinemaConfig]] | None:
+        """Change le site d'un cinéma.
+
+        Si l'utilisateur a ajouté une fin d'adresse (ex. ``/filters/tags-dolby``),
+        renvoie ``(domaine, fin, autres cinémas du même site sans cette fin)`` pour
+        proposer de l'appliquer à tout le réseau ; sinon ``None``.
+        """
+        from ..domain.links import added_suffix, host, normalize_url, with_suffix
+
+        old, new = cinema.url, normalize_url(url)
+        cinema.url = new
+        suffix = added_suffix(old, new)
+        if not suffix:
+            return None
+        h = host(new)
+        others = [c for c in self.all_cinemas()
+                  if c is not cinema and c.url and host(c.url) == h and with_suffix(c.url, suffix) != c.url]
+        return h, suffix, others
+
+    def add_link_rule(self, host_: str, suffix: str, apply_to: list[CinemaConfig]) -> int:
+        """Retient la règle et l'applique aux cinémas donnés ; renvoie le nombre modifié."""
+        from ..domain.links import with_suffix
+
+        if not any(r.host == host_ and r.suffix == suffix for r in self.link_rules):
+            self.link_rules.append(LinkRule(host=host_, suffix=suffix))
+        for c in apply_to:
+            c.url = with_suffix(c.url, suffix)
+        return len(apply_to)
+
+    def apply_link_rules(self, url: str | None) -> str | None:
+        from ..domain.links import apply_rules
+
+        return apply_rules(url, self.link_rules)
 
     @model_validator(mode="before")
     @classmethod

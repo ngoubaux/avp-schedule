@@ -202,3 +202,37 @@ def test_room_dialog_detects_and_assigns_dolby_room(qtbot, monkeypatch):
     dlg.by_format.setChecked(False)
     dlg.accept()
     assert cin.dolby_rooms == ["Dolby Cinema"] and cin.by_room
+
+
+def test_videos_tab_refreshes_lists_and_propagates_renames(qtbot, window):
+    from avp_schedule.config.settings import FilmEntry
+    from avp_schedule.gui.settings_dialog import SettingsDialog
+
+    window.state.catalog.remember("tmdb:9", FilmEntry(sheet_title="X", content="Suspense"))
+    dlg = SettingsDialog(window, window.state)
+    qtbot.addWidget(dlg)
+    rule_combos = [dlg.rules.cellWidget(r, 1) for r in range(dlg.rules.rowCount())]
+    suspense_rule = next(c for c in rule_combos if c.currentText() == "Suspense")
+
+    # Ajout : la nouvelle vidéo apparaît tout de suite dans les listes.
+    dlg._add_video()
+    assert "Nouvelle vidéo" in [dlg.fallback.itemText(i) for i in range(dlg.fallback.count())]
+
+    # Renommage : les règles qui l'utilisaient suivent.
+    item = next(dlg.videos.item(i) for i in range(dlg.videos.count()) if dlg.videos.item(i).text() == "Suspense")
+    item.setText("Thriller")
+    assert suspense_rule.currentText() == "Thriller"
+    assert "Suspense" not in [dlg.fallback.itemText(i) for i in range(dlg.fallback.count())]
+
+    # Retrait : la vidéo disparaît des listes ; une règle qui l'utilisait prend une vidéo existante.
+    new_item = next(dlg.videos.item(i) for i in range(dlg.videos.count())
+                    if dlg.videos.item(i).text() == "Nouvelle vidéo")
+    suspense_rule.setCurrentText("Nouvelle vidéo")
+    dlg.videos.setCurrentItem(new_item)
+    dlg._remove_video()
+    assert "Nouvelle vidéo" not in [dlg.fallback.itemText(i) for i in range(dlg.fallback.count())]
+    assert suspense_rule.currentText() in dlg._video_list()
+    suspense_rule.setCurrentText("Thriller")
+
+    dlg.accept()
+    assert window.state.catalog.films["tmdb:9"].content == "Thriller"

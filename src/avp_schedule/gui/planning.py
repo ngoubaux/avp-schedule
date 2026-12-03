@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMenu,
     QMessageBox,
     QPushButton,
     QScrollArea,
@@ -48,6 +49,7 @@ from ..domain.planning_view import CinemaView, WeekView, from_sheet
 from ..domain.week import french_label, week_days
 from ..excel import reader
 from .common import Page, show_error
+from .links import edit_cinema_link
 from .state import AppState
 
 # Palette catégorielle validée (lisibilité, daltonisme) : une couleur par vidéo,
@@ -86,10 +88,13 @@ class Hit:
     rect: QRectF
     tip: str
     url: str | None = None
+    cinema: str | None = None  # nom du cinéma (clic droit : lien du site)
 
 
 class TimelineWidget(QWidget):
     """Frise dessinée sur mesure (journée ou semaine)."""
+
+    edit_link = Signal(str)  # clic droit → « Modifier le lien… » sur un cinéma
 
     NAME_W = 250
     ROW_H = 34
@@ -214,8 +219,9 @@ class TimelineWidget(QWidget):
         name = cv.name + ("  ↗" if cv.url else "")
         text = QFontMetrics(f).elidedText(name, Qt.ElideRight, int(r.width() - 14))
         p.drawText(r.adjusted(10, 0, 0, 0), Qt.AlignVCenter | Qt.AlignLeft, text)
-        if cv.url:
-            self.hits.append(Hit(r, f"{cv.name}\nCliquez pour ouvrir le site du cinéma.", cv.url))
+        tip = (f"{cv.name}\nClic : ouvrir le site du cinéma · clic droit : modifier le lien" if cv.url
+               else f"{cv.name}\nClic droit : ajouter le lien du site")
+        self.hits.append(Hit(r, tip, cv.url, cinema=cv.name))
         if cv.notes:
             dot = QRectF(r.right() - 4, r.center().y() - 4, 8, 8)
             p.setBrush(WARNING)
@@ -349,8 +355,22 @@ class TimelineWidget(QWidget):
 
     def mousePressEvent(self, e) -> None:
         h = self._hit(e.position())
-        if h and h.url:
+        if e.button() == Qt.LeftButton and h and h.url:
             QDesktopServices.openUrl(QUrl(h.url))
+
+    def contextMenuEvent(self, e) -> None:
+        h = next((x for x in reversed(self.hits) if x.cinema and x.rect.contains(QPointF(e.pos()))), None)
+        if h is None:
+            return
+        menu = QMenu(self)
+        open_act = menu.addAction("Ouvrir le site")
+        open_act.setEnabled(bool(h.url))
+        edit_act = menu.addAction("Modifier le lien…" if h.url else "Ajouter le lien du site…")
+        chosen = menu.exec(e.globalPos())
+        if chosen is open_act and h.url:
+            QDesktopServices.openUrl(QUrl(h.url))
+        elif chosen is edit_act:
+            self.edit_link.emit(h.cinema)
 
 
 class Chip(QFrame):
@@ -452,6 +472,7 @@ class PlanningPage(Page):
 
         # Frise
         self.timeline = TimelineWidget()
+        self.timeline.edit_link.connect(self._edit_link)
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.setWidget(self.timeline)
@@ -502,7 +523,32 @@ class PlanningPage(Page):
         if not self.weeks:
             return None
         start, ws = self.weeks[self.index]
-        return from_sheet(reader.parse_sheet(ws, self.state.config.contents), self.state.region.name)
+        view = from_sheet(reader.parse_sheet(ws, self.state.config.contents), self.state.region.name)
+        self._use_config_links(view)
+        return view
+
+    def _use_config_links(self, view: WeekView) -> None:
+        """Les liens des Paramètres priment sur ceux écrits dans d'anciennes feuilles."""
+        for cv in view.cinemas:
+            cc = self.state.config.find_cinema(cv.name, self.state.region.name)
+            if cc is not None and cc.url:
+                cv.url = cc.url
+
+    def _edit_link(self, name: str) -> None:
+        cc = self.state.config.find_cinema(name, self.state.region.name)
+        if cc is None:
+            QMessageBox.information(self, "Site web", f"« {name} » n'est pas dans la liste des cinémas "
+                                    "de cette région (Paramètres → Cinémas).")
+            return
+        if edit_cinema_link(self, self.state.config, cc):
+            self.state.config.save()
+            if self.draft is not None:
+                self._use_config_links(self.draft)
+                for cp in (self.state.plan.cinemas if self.state.plan else []):
+                    c2 = self.state.config.find_cinema(cp.name, self.state.region.name)
+                    if c2 is not None:
+                        cp.url = c2.url
+            self._render()
 
     def _render(self) -> None:
         view = self.current_view()

@@ -102,7 +102,7 @@ def import_(
     cfg, cat = AppConfig.load(), FilmCatalog.load()
     reg = cfg.get_region(region) or cfg.add_region(region, country.upper())
     reg.workbook = str(workbook)
-    added = service.import_cinemas(workbook, reg, cfg.contents)
+    added = service.import_cinemas(workbook, reg, cfg.contents, cfg)
     films = service.import_history(workbook, cfg, cat)
     cfg.current_region = reg.name
     cfg.save()

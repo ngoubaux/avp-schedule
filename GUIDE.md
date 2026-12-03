@@ -115,12 +115,36 @@ Changer de salle ne demande aucune nouvelle requête : les séances déjà récu
 
 Chaque cinéma peut avoir son **site web** (colonne **Site web** dans **Paramètres → Cinémas**).
 Il est repris du classeur quand le nom du cinéma y est un lien, ou du service des séances quand
-on relie le cinéma. Vous pouvez aussi coller une adresse à la main.
+on relie le cinéma.
 
 - Dans la feuille Excel, le **nom du cinéma est un lien** : un clic ouvre son site.
-- Dans l'application, **double-cliquez sur le nom d'un cinéma** (récupération des séances,
-  aperçu, liste « Points à vérifier ») pour ouvrir son site et comparer les horaires. Le
-  symbole 🔗 indique qu'un site est renseigné.
+- Dans l'application, **cliquez ou double-cliquez sur le nom d'un cinéma** (récupération des
+  séances, aperçu, planning, liste « Points à vérifier ») pour ouvrir son site. Le symbole 🔗
+  ou ↗ indique qu'un site est renseigné.
+
+#### Modifier un lien, par exemple pour n'afficher que les séances Dolby
+
+Beaucoup de sites permettent de filtrer les séances. Chez Pathé, ajouter `/filters/tags-dolby` à
+la fin de l'adresse n'affiche que les séances Dolby, par exemple
+`https://www.pathe.fr/cinemas/cinema-pathe-massy/filters/tags-dolby`.
+
+1. Ouvrez la fenêtre de modification du lien, au choix :
+   - **clic droit sur le nom du cinéma** dans le **Planning** ou dans l'**Aperçu**, puis
+     **Modifier le lien…** ;
+   - ou **Paramètres → Cinémas** : double-cliquez sur son site, ou cliquez sur
+     **Modifier le lien…**.
+2. Collez la nouvelle adresse. **Ouvrir pour tester** vérifie qu'elle affiche bien les séances
+   attendues.
+3. Cliquez sur **Enregistrer**.
+
+**Pour tout un réseau en une fois** : si vous avez seulement **ajouté une fin** à l'adresse
+(comme `/filters/tags-dolby`), l'application propose de l'ajouter aussi aux **autres cinémas du
+même site** (tous les Pathé de pathe.fr, par exemple). Elle s'en souvient ensuite pour les
+cinémas de ce site ajoutés plus tard. Les autres sites ne sont pas touchés : pathe.nl n'est pas
+pathe.fr.
+
+Les nouveaux liens sont écrits dans les feuilles créées ou mises à jour ensuite. Les anciennes
+feuilles gardent leurs liens d'origine.
 
 ## Plusieurs régions ou pays
 
@@ -149,6 +173,11 @@ La liste des cinémas de chaque section est reprise chaque semaine, dans le mêm
   (onglet **Régions**) ou pour un cinéma (onglet **Cinémas**).
 
 ![Paramètres — régions](docs/images/7-parametres-regions.png)
+
+**Vidéos du mur** (**Paramètres → Vidéos du mur**) :
+- ajoutez, renommez (double-clic) ou retirez une vidéo ; les listes de l'onglet se mettent à jour
+  immédiatement ;
+- une vidéo **renommée** l'est aussi dans les règles par genre et pour les films déjà validés.
 
 Les vidéos choisies pour un film sont partagées entre toutes les régions : un film validé en
 France est déjà proposé avec la même vidéo en Allemagne.

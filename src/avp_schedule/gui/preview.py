@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import time
 
 from PySide6.QtCore import Qt, QUrl, Signal
+from .links import edit_cinema_link
 from PySide6.QtGui import QBrush, QDesktopServices, QFont
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -15,6 +16,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QListWidget,
     QListWidgetItem,
+    QMenu,
     QPushButton,
     QSpinBox,
     QSplitter,
@@ -107,6 +109,8 @@ class PreviewPage(Page):
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.itemChanged.connect(self._edited)
         self.table.itemDoubleClicked.connect(self._open_site)
+        self.table.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._context_menu)
         self.table.setHorizontalHeaderLabels([chr(ord("A") + i) for i in range(NCOLS)])
         hh = self.table.horizontalHeader()
         hh.setSectionResizeMode(QHeaderView.Interactive)
@@ -286,6 +290,29 @@ class PreviewPage(Page):
             url = self.state.plan.cinemas[ref.cinema].url
             if url:
                 QDesktopServices.openUrl(QUrl(url))
+
+    def _context_menu(self, pos) -> None:
+        item = self.table.itemAt(pos)
+        if item is None or self.refs[item.row()].kind != "cinema":
+            return
+        cp = self.state.plan.cinemas[self.refs[item.row()].cinema]
+        menu = QMenu(self)
+        open_act = menu.addAction("Ouvrir le site")
+        open_act.setEnabled(bool(cp.url))
+        edit_act = menu.addAction("Modifier le lien…" if cp.url else "Ajouter le lien du site…")
+        chosen = menu.exec(self.table.viewport().mapToGlobal(pos))
+        if chosen is open_act and cp.url:
+            QDesktopServices.openUrl(QUrl(cp.url))
+        elif chosen is edit_act:
+            cfg = self.state.config
+            cc = cfg.find_cinema(cp.name, self.state.region.name)
+            if cc is not None and edit_cinema_link(self, cfg, cc):
+                cfg.save()
+                for other in self.state.plan.cinemas:  # le réseau a pu changer aussi
+                    c2 = cfg.find_cinema(other.name, self.state.region.name)
+                    if c2 is not None:
+                        other.url = c2.url
+                self.fill()
 
     def _open_warning_site(self, item: QListWidgetItem) -> None:
         ci = item.data(Qt.UserRole)

@@ -47,7 +47,8 @@ def import_history(wb_path: Path, config: AppConfig, catalog: FilmCatalog) -> in
     return len(hist)
 
 
-def import_cinemas(wb_path: Path, region: RegionConfig, contents: list[str] | None = None) -> int:
+def import_cinemas(wb_path: Path, region: RegionConfig, contents: list[str] | None = None,
+                   config: AppConfig | None = None) -> int:
     """Reprend de la dernière feuille : sections, cinémas, sites et format de semaine.
 
     Les cinémas déjà connus sont conservés (liaison au service, mode) et leur
@@ -68,12 +69,13 @@ def import_cinemas(wb_path: Path, region: RegionConfig, contents: list[str] | No
     known = {reader._name_key(c.name): c for c in region.cinemas}
     added = 0
     for c in parsed.cinemas:
+        url = config.apply_link_rules(c.url) if config else c.url
         existing = known.get(reader._name_key(c.name))
         if existing is not None:
-            existing.url = existing.url or c.url
+            existing.url = existing.url or url
             continue
         region.ensure_section(c.section or None).cinemas.append(
-            CinemaConfig(name=c.name, has_wall=c.has_wall, url=c.url, mode=MANUAL)
+            CinemaConfig(name=c.name, has_wall=c.has_wall, url=url, mode=MANUAL)
         )
         added += 1
     return added
