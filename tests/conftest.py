@@ -17,6 +17,7 @@ def isolated_home(tmp_path, monkeypatch):
     """Jamais de lecture/écriture dans la vraie configuration de l'utilisateur."""
     monkeypatch.setenv("AVP_SCHEDULE_HOME", str(tmp_path / "home"))
     monkeypatch.delenv("AVP_API_CINEMA_KEY", raising=False)
+    monkeypatch.setenv("AVP_SCHEDULE_NO_UPDATE_CHECK", "1")  # aucun appel réseau en test
 
 
 @pytest.fixture

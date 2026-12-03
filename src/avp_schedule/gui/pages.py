@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .. import service
+from .. import __version__, service
 from ..api.client import REQUESTS_PER_CINEMA_FREE
 from ..config.settings import COUNTRIES
 from ..domain.models import FilmInfo
@@ -63,6 +63,28 @@ class HomePage(Page):
         )
         self.state = state
         lay = self.layout_
+
+        # Bandeau « nouvelle version disponible » (caché tant qu'il n'y a rien à proposer).
+        self.update_banner = QFrame()
+        self.update_banner.setFrameShape(QFrame.StyledPanel)
+        self.update_banner.setStyleSheet("QFrame { background:#e8f1fd; border:1px solid #257de0; "
+                                         "border-radius:6px; } QLabel { color:#0e3d7e; border:none; }")
+        ub = QHBoxLayout(self.update_banner)
+        self.update_label = QLabel()
+        self.update_label.setWordWrap(True)
+        ub.addWidget(self.update_label, 1)
+        self.update_dl = QPushButton("Télécharger")
+        self.update_dl.clicked.connect(self._download_update)
+        ub.addWidget(self.update_dl)
+        later = QPushButton("Plus tard")
+        later.clicked.connect(self.update_banner.hide)
+        ub.addWidget(later)
+        skip = QPushButton("Ignorer cette version")
+        skip.clicked.connect(self._skip_update)
+        ub.addWidget(skip)
+        self.update_banner.hide()
+        self._update = None
+        lay.addWidget(self.update_banner)
 
         region_row = QHBoxLayout()
         region_row.addWidget(QLabel("<b>Région :</b>"))
@@ -126,6 +148,29 @@ class HomePage(Page):
 
     def on_enter(self) -> None:
         self.refresh()
+
+    # -- mise à jour de l'application --
+    def show_update(self, info) -> None:
+        if info is None or info.version == self.state.config.skipped_version:
+            return
+        self._update = info
+        self.update_label.setText(
+            f"<b>Une nouvelle version d'AVP Schedule est disponible : {info.version}</b> "
+            f"(vous avez la {__version__}). Téléchargez-la, fermez l'application, puis remplacez "
+            "l'ancienne par la nouvelle : vos réglages sont conservés.")
+        self.update_banner.show()
+
+    def _download_update(self) -> None:
+        if self._update:
+            QDesktopServices.openUrl(QUrl(self._update.download_url))
+            if self._update.page_url != self._update.download_url:
+                QDesktopServices.openUrl(QUrl(self._update.page_url))  # notes de version
+
+    def _skip_update(self) -> None:
+        if self._update:
+            self.state.config.skipped_version = self._update.version
+            self.state.config.save()
+        self.update_banner.hide()
 
     def _fill_regions(self) -> None:
         cfg = self.state.config

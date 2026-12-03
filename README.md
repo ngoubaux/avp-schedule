@@ -163,6 +163,12 @@ Le workflow GitHub Actions `.github/workflows/build.yml` :
 
 L'icône est générée par `scripts/make_icon.py`.
 
+**Version et mises à jour** : la version est `avp_schedule.__version__` (à garder égale à
+`pyproject.toml`), et la release correspondante porte le tag `vX.Y.Z`. Au démarrage,
+`updates.check_for_update` interroge `releases/latest` sur GitHub : une requête anonyme, sans
+donnée utilisateur, qui échoue en silence. L'application propose alors le fichier de la plateforme.
+`AVP_SCHEDULE_NO_UPDATE_CHECK=1` la désactive (positionnée dans les tests).
+
 L'application n'est pas signée, ce qui provoque un avertissement au premier lancement (voir
 le guide). Une signature et une notarisation sont possibles avec un compte Apple Developer et un
 certificat Windows.

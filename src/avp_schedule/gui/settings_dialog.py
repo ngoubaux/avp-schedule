@@ -933,6 +933,9 @@ class SettingsDialog(QDialog):
         self.all_day = QCheckBox("Écrire « All Day » quand un seul film est joué dans la journée")
         self.all_day.setChecked(self.cfg.all_day_enabled)
         f.addRow("", self.all_day)
+        self.check_updates = QCheckBox("Vérifier au démarrage s'il existe une nouvelle version")
+        self.check_updates.setChecked(self.cfg.check_updates)
+        f.addRow("Mises à jour :", self.check_updates)
 
         cache_row = QHBoxLayout()
         clear = QPushButton("Vider le cache des séances")
@@ -1054,6 +1057,7 @@ class SettingsDialog(QDialog):
         self.cfg.fallback_content = self.fallback.currentText()
         self.cfg.lead_minutes = self.lead.value()
         self.cfg.all_day_enabled = self.all_day.isChecked()
+        self.cfg.check_updates = self.check_updates.isChecked()
         self.cfg.first_run_done = True
         self.state.config = self.cfg
         self.state.config.save()

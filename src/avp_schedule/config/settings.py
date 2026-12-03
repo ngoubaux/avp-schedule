@@ -171,6 +171,8 @@ class AppConfig(BaseModel):
     )
     fallback_content: str = DEFAULT_FALLBACK_CONTENT
     link_rules: list[LinkRule] = Field(default_factory=list)
+    check_updates: bool = True  # vérifier au démarrage s'il existe une nouvelle version
+    skipped_version: str | None = None  # version que l'utilisateur a choisi d'ignorer
     first_run_done: bool = False
 
     # -- liens des cinémas --

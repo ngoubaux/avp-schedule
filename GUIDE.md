@@ -28,6 +28,29 @@ Il ne vous reste qu'à vérifier, puis à enregistrer.
 > **Windows** : si l'écran « Windows a protégé votre ordinateur » apparaît, cliquez sur
 > **Informations complémentaires → Exécuter quand même**.
 
+### Mettre à jour l'application
+
+Au démarrage, l'application vérifie s'il existe une nouvelle version. Si oui, un **bandeau bleu**
+apparaît en haut de l'accueil : « Une nouvelle version d'AVP Schedule est disponible ».
+
+1. Cliquez sur **Télécharger** : le bon fichier pour votre ordinateur est téléchargé, et la page
+   des nouveautés s'ouvre.
+2. **Fermez AVP Schedule.**
+3. Remplacez l'ancienne application par la nouvelle :
+   - **Windows** : décompressez le `.zip` et remplacez l'ancien `AVP Schedule.exe` par le nouveau,
+     au même endroit. Windows peut redemander « Exécuter quand même » une fois.
+   - **Mac** : ouvrez le `.dmg` et glissez **AVP Schedule** dans *Applications*, puis choisissez
+     **Remplacer**.
+4. Relancez l'application.
+
+**Vos réglages sont conservés** : régions, cinémas, salles, liens, vidéos, films déjà choisis et
+clé d'API sont rangés à part, pas dans l'application. Les classeurs Excel ne bougent pas.
+
+- **Plus tard** cache le bandeau jusqu'au prochain démarrage.
+- **Ignorer cette version** ne la propose plus. La version suivante sera proposée normalement.
+- La vérification se désactive dans **Paramètres → Général → Mises à jour**. Les versions sont
+  aussi toutes listées sur la page des releases du projet.
+
 ### Installer sur un autre ordinateur avec la même configuration
 
 Sur l'ordinateur déjà configuré :

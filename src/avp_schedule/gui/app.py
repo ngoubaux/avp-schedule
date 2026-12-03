@@ -66,6 +66,15 @@ class MainWindow(QMainWindow):
         self.preview.show_planning.connect(self.open_draft_planning)
         self.planning.back.connect(lambda: self.go(self._planning_return))
         self.go(self.home)
+        if self.state.config.check_updates and not os.environ.get("AVP_SCHEDULE_SMOKE_TEST"):
+            self.check_updates()
+
+    def check_updates(self) -> None:
+        """Vérification en arrière-plan : un échec (hors ligne…) passe inaperçu."""
+        from ..updates import check_for_update
+        from .common import run_task
+
+        run_task(check_for_update, on_done=self.home.show_update, on_error=lambda _e: None)
 
     def go(self, page) -> None:
         self.stack.setCurrentWidget(page)
