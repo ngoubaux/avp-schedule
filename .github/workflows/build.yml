@@ -31,6 +31,7 @@ jobs:
     # Exécutables à chaque envoi (téléchargeables dans l'onglet Actions), publiés sur un tag v*.
     if: github.event_name != 'pull_request'
     strategy:
+      fail-fast: false  # un échec sous Windows n'annule pas le build macOS, et inversement
       matrix:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
@@ -74,10 +75,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          files=$(ls AVP-Schedule-Windows.zip AVP-Schedule-macOS.dmg 2>/dev/null)
+          # Chaque machine ne produit que son fichier (.zip sous Windows, .dmg sous macOS).
+          files=()
+          for f in AVP-Schedule-Windows.zip AVP-Schedule-macOS.dmg; do
+            if [ -f "$f" ]; then files+=("$f"); fi
+          done
           # La release est en général créée à la main ; sinon, on la crée.
           gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
             || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
                  --title "AVP Schedule ${GITHUB_REF_NAME#v}" --notes "Voir le guide d'utilisation." \
             || true
-          gh release upload "$GITHUB_REF_NAME" $files --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$GITHUB_REF_NAME" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
