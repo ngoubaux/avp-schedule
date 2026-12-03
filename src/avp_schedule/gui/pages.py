@@ -52,6 +52,7 @@ class HomePage(Page):
     start_week = Signal(object)  # date du mercredi
     open_settings = Signal()
     manage_regions = Signal()
+    show_planning = Signal()
 
     def __init__(self, state: AppState):
         super().__init__(
@@ -107,6 +108,11 @@ class HomePage(Page):
         self.create_btn = primary_button("Créer la semaine")
         self.create_btn.clicked.connect(self._create)
         lay.addWidget(self.create_btn)
+        self.planning_btn = QPushButton("📅  Voir le planning des semaines")
+        self.planning_btn.setMinimumHeight(36)
+        self.planning_btn.setToolTip("Affiche ce que le mur diffuse, cinéma par cinéma, jour par jour")
+        self.planning_btn.clicked.connect(self.show_planning.emit)
+        lay.addWidget(self.planning_btn)
 
         lay.addStretch(1)
         bottom = QHBoxLayout()
@@ -154,6 +160,7 @@ class HomePage(Page):
             self.file_label.setText("Aucun classeur choisi. Cliquez sur « Choisir un autre fichier… ».")
             self.weeks_label.setText("—")
             self.create_btn.setEnabled(False)
+            self.planning_btn.setEnabled(False)
             self._existing = set()
             self._set_week(week_start_for(date.today(), self.state.region.week_start_day))
             return
@@ -172,6 +179,7 @@ class HomePage(Page):
         self._set_week(nxt)
         self._date_changed(self.date_edit.date())
         self.create_btn.setEnabled(True)
+        self.planning_btn.setEnabled(bool(sheets))
         q = self.state.quota
         if q.remaining is not None:
             self.quota_label.setText(f"{q.remaining} recherches restantes cette semaine")
@@ -564,6 +572,7 @@ class FilmsPage(Page):
 
 class DonePage(Page):
     home = Signal()
+    show_planning = Signal()
 
     def __init__(self, state: AppState):
         super().__init__(
@@ -579,7 +588,10 @@ class DonePage(Page):
         self.msg.setFont(f)
         self.layout_.addWidget(self.msg)
         row = QHBoxLayout()
-        self.open_wb = primary_button("Ouvrir le classeur")
+        self.plan_btn = primary_button("📅  Voir le planning")
+        self.plan_btn.clicked.connect(self.show_planning.emit)
+        row.addWidget(self.plan_btn)
+        self.open_wb = QPushButton("Ouvrir le classeur")
         self.open_wb.clicked.connect(lambda: QDesktopServices.openUrl(
             QUrl.fromLocalFile(str(self.state.workbook))))
         row.addWidget(self.open_wb)

@@ -222,6 +222,7 @@ La feuille s'affiche telle qu'elle sera écrite.
   quelles et se complètent dans Excel.
 - **Double-cliquez sur le nom d'un cinéma** pour ouvrir son site et vérifier les horaires.
 - Modifier l'**avance d'affichage** recalcule tous les horaires des cinémas automatiques.
+- **📅 Voir en planning** montre la même semaine sous forme de frise, avant d'enregistrer.
 
 ![Aperçu](docs/images/4-apercu.png)
 
@@ -231,10 +232,47 @@ Cliquez sur **Enregistrer dans le classeur**. La nouvelle feuille est ajoutée *
 Les feuilles des semaines précédentes ne sont jamais modifiées. Pour un grand classeur,
 l'enregistrement prend quelques secondes.
 
+- **📅 Voir le planning** : la semaine en frise, avec export PDF.
 - **Ouvrir le classeur** : pour vérifier ou envoyer le fichier.
 - **Annuler la dernière écriture** : remet le classeur dans son état d'avant.
 
 ![Enregistrement](docs/images/5-enregistrement.png)
+
+## Voir le planning de la semaine
+
+L'écran **Planning** montre d'un coup d'œil ce que le mur d'images diffuse, cinéma par cinéma.
+On y accède de trois façons :
+- depuis l'accueil, avec **📅 Voir le planning des semaines** ;
+- après l'enregistrement, avec **📅 Voir le planning** ;
+- depuis l'aperçu, avant d'enregistrer, avec **📅 Voir en planning**.
+
+![Planning — journée](docs/images/8-planning-journee.png)
+
+- **Chaque bloc est un film**, de la couleur de sa **vidéo du mur** (la légende est en bas), avec
+  son titre. Un bloc qui s'estompe à droite dure jusqu'à la fin de journée (`eod`).
+- **Survolez un bloc** pour voir le film, la vidéo, le jour et les horaires.
+- **Cliquez sur le nom d'un cinéma** (signe ↗) pour ouvrir son site et vérifier les horaires.
+- **Vue Journée** : choisissez le jour avec les boutons (mer. 2, jeu. 3…). Elle s'ouvre sur
+  aujourd'hui quand la semaine est en cours.
+- **Vue Semaine** : une ligne par cinéma, une mini-frise par jour, pour repérer les trous et
+  les jours chargés.
+- **◀ ▶** : semaine précédente ou suivante du classeur.
+- **Rechercher un cinéma ou un film** : ne garde que les cinémas concernés et met le film en
+  évidence.
+- **Chiffres clés** en haut :
+  - cinémas programmés ;
+  - films à l'affiche ;
+  - cinémas encore **à compléter à la main** ;
+  - **points à vérifier**.
+
+  Les chiffres en orange demandent une action.
+- Les **hachures grises** indiquent un cinéma en saisie manuelle dont les horaires sont encore à
+  compléter dans Excel. Le **point orange** à côté d'un nom signale une remarque (survolez-le).
+- **Exporter en PDF…** : un document A4 avec la vue de la semaine puis une page par jour, à
+  envoyer au programmateur ou à imprimer.
+- **Ouvrir dans Excel** : ouvre le classeur pour compléter ou corriger.
+
+![Planning — semaine](docs/images/9-planning-semaine.png)
 
 ## Classeur partagé avec l'équipe
 

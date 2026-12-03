@@ -16,6 +16,7 @@ from .. import __version__
 from ..config.settings import log_dir
 from .common import show_error
 from .pages import DonePage, FetchPage, FilmsPage, HomePage
+from .planning import PlanningPage
 from .preview import PreviewPage
 from .settings_dialog import SettingsDialog
 from .state import AppState
@@ -44,7 +45,9 @@ class MainWindow(QMainWindow):
         self.films = FilmsPage(self.state)
         self.preview = PreviewPage(self.state)
         self.done = DonePage(self.state)
-        for p in (self.home, self.fetch, self.films, self.preview, self.done):
+        self.planning = PlanningPage(self.state)
+        self._planning_return = self.home
+        for p in (self.home, self.fetch, self.films, self.preview, self.done, self.planning):
             self.stack.addWidget(p)
 
         self.home.start_week.connect(self._start)
@@ -58,6 +61,10 @@ class MainWindow(QMainWindow):
         self.preview.saved.connect(self._saved)
         self.preview.restart.connect(lambda: self._start(self.state.week_start))
         self.done.home.connect(lambda: self.go(self.home))
+        self.home.show_planning.connect(lambda: self.open_planning(self.home))
+        self.done.show_planning.connect(lambda: self.open_planning(self.done, self.state.week_start))
+        self.preview.show_planning.connect(self.open_draft_planning)
+        self.planning.back.connect(lambda: self.go(self._planning_return))
         self.go(self.home)
 
     def go(self, page) -> None:
@@ -71,6 +78,18 @@ class MainWindow(QMainWindow):
     def _saved(self, sheet: str, summary: str) -> None:
         self.go(self.done)
         self.done.show_result(sheet, summary)
+
+    def open_planning(self, origin, week=None) -> None:
+        self._planning_return = origin
+        self.stack.setCurrentWidget(self.planning)
+        self.planning.show_workbook(week)
+
+    def open_draft_planning(self) -> None:
+        from ..domain.planning_view import from_plan
+
+        self._planning_return = self.preview
+        self.stack.setCurrentWidget(self.planning)
+        self.planning.show_draft(from_plan(self.state.plan))
 
     def open_settings(self, tab: str | None = None) -> None:
         dlg = SettingsDialog(self, self.state, first_run=not self.state.config.first_run_done)

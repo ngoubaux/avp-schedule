@@ -141,6 +141,12 @@ def main(src: str | None, out: str) -> None:
     for _ in range(50):
         app.processEvents()
     shot("5-enregistrement")
+    win.done.plan_btn.click()
+    win.planning._set_day(1)
+    win.planning.day_buttons[1].setChecked(True)
+    shot("8-planning-journee")
+    win.planning.mode_group.button(1).click()
+    shot("9-planning-semaine")
     from avp_schedule.gui.settings_dialog import SettingsDialog
     dlg = SettingsDialog(win, state); dlg.resize(1100, 580); dlg.show()
     for tab, name in (("cinemas", "6-parametres-cinemas"), ("regions", "7-parametres-regions")):

@@ -74,6 +74,7 @@ class PreviewPage(Page):
     back = Signal()
     saved = Signal(str, str)  # nom de feuille, résumé
     restart = Signal()  # le classeur a changé : refaire la préparation
+    show_planning = Signal()
 
     def __init__(self, state: AppState):
         super().__init__(
@@ -133,6 +134,10 @@ class PreviewPage(Page):
         b = QPushButton("Retour aux films")
         b.clicked.connect(self.back.emit)
         row.addWidget(b)
+        vis = QPushButton("📅  Voir en planning")
+        vis.setToolTip("Le même planning, affiché jour par jour sous forme de frise")
+        vis.clicked.connect(self.show_planning.emit)
+        row.addWidget(vis)
         row.addStretch(1)
         self.save_btn = primary_button("Enregistrer dans le classeur")
         self.save_btn.clicked.connect(self._save)

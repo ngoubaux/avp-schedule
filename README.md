@@ -17,7 +17,8 @@ src/avp_schedule/
   config/     config.yaml (régions → classeur, pays, cinémas) + films.yaml, dans le dossier
               applicatif du système (platformdirs)
   service.py  orchestration commune à l'interface et à la CLI
-  gui/        interface PySide6 (accueil → séances → films → aperçu → enregistrement, paramètres)
+  gui/        interface PySide6 (accueil → séances → films → aperçu → enregistrement, paramètres,
+              planning : frise journée / semaine dessinée sur mesure, export PDF)
   cli.py      ligne de commande de support (new-week --dry-run, check, import)
 ```
 
