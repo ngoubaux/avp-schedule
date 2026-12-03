@@ -370,6 +370,7 @@ Empire 25, de Munich pour Kinopolis Mathäser, etc.
 | « Le fichier est ouvert dans Excel » | Fermez le classeur dans Excel, puis cliquez sur **Réessayer**. |
 | « Pas de connexion Internet » | Vérifiez le Wi-Fi, puis cliquez sur **Réessayer**. |
 | « La connexion sécurisée au service des séances a été refusée : le certificat… » | Le réseau de l'entreprise s'interpose (proxy de sécurité). L'application utilise déjà les certificats de Windows ou du Mac : si le message persiste, essayez depuis un autre réseau, ou transmettez le rapport au support informatique en demandant d'autoriser `api.api-cinema.com`. |
+| « L'accès au service des séances est bloqué par le filtre de sécurité de l'entreprise (Zscaler…) » | Ce n'est pas votre clé : le réseau de l'entreprise bloque le site. Demandez au support informatique d'autoriser `api.api-cinema.com` et `api-cinema.com`. En attendant, utilisez un autre réseau (domicile, partage de connexion). |
 | « La clé d'API est refusée » | **Paramètres → Clé d'API** : collez à nouveau la clé, puis cliquez sur **Tester**. |
 | « Le nombre de recherches autorisées cette semaine est atteint » | Le compteur repart lundi. Complétez la feuille à la main d'ici là. |
 | Cinéma marqué *TO CHECK* | Complétez ses lignes à la main dans Excel. |

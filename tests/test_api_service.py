@@ -308,3 +308,18 @@ def test_https_uses_the_system_certificate_store():
     wrapped.__cause__ = ssl.SSLCertVerificationError("CERTIFICATE_VERIFY_FAILED")
     assert net.is_certificate_error(wrapped)
     assert not net.is_certificate_error(httpx.ConnectError("Name or service not known"))
+
+
+def test_corporate_proxy_block_page_is_not_reported_as_a_bad_key():
+    page = ('<!--# Z4rVnN0RPZjD-->\n<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01//EN">\n<html><head>'
+            '<meta name="description" content="Zscaler makes the internet safe for businesses">'
+            '<title>Internet Security by Zscaler</title></head></html>')
+    client = make_client(lambda req: httpx.Response(403, text=page, headers={"content-type": "text/html"}))
+    with pytest.raises(ApiError) as e:
+        client.check_key()
+    msg = e.value.message
+    assert "Zscaler" in msg and "api.api-cinema.com" in msg and "clé n'est pas en cause" in msg
+    # Une vraie réponse de l'API (JSON) reste un refus de clé.
+    client = make_client(lambda req: httpx.Response(401, json={"error": {"code": "invalid_key"}}))
+    with pytest.raises(ApiError, match="clé d'API est refusée"):
+        client.check_key()

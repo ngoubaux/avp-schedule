@@ -164,6 +164,9 @@ class ApiCinemaClient:
                 detail=repr(e),
             ) from e
         self._read_quota(resp)
+        if resp.status_code >= 400 and net.is_proxy_block_page(resp):
+            raise ApiError(net.proxy_block_message(resp), detail=resp.text[:800], retryable=False,
+                           status=resp.status_code)
         if resp.status_code == 403 and "plan_required" in resp.text:
             raise ApiError(
                 "Cette fonction demande un forfait supérieur du service des séances.",
