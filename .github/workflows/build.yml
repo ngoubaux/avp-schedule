@@ -54,7 +54,7 @@ jobs:
       - name: Paquet macOS
         if: runner.os == 'macOS'
         run: hdiutil create -volname "AVP Schedule" -srcfolder "dist/AVP Schedule.app" -ov -format UDZO AVP-Schedule-macOS.dmg
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: AVP-Schedule-${{ runner.os }}
           path: |
