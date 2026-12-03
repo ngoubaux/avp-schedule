@@ -156,6 +156,8 @@ class RoomDialog(QDialog):
             return
         self.cinema.dolby_rooms = rooms
         self.cinema.select_by = "format" if self.by_format.isChecked() else "room"
+        if rooms:
+            self.cinema.room_warning = None
         super().accept()
 
 
@@ -302,9 +304,11 @@ class SettingsDialog(QDialog):
             rest = tr(" — {remaining} recherches restantes cette semaine", remaining=q.remaining) if q.remaining is not None else ""
             self.key_state.setText(tr("✔ La clé fonctionne{rest}.", rest=rest))
             self.state.quota = q
+            self.state.api_ok, self.state.network_problem = True, None
 
         def ko(e):
             self.key_state.setText(tr("✖ La clé ne fonctionne pas."))
+            self.state.note_error(e)
             show_error(self, e)
 
         run_task(job, on_done=ok, on_error=ko)
@@ -416,8 +420,8 @@ class SettingsDialog(QDialog):
         self._fill_regions()
         self.reg.selectRow(len(self.cfg.regions) - 1)
         self._fill_region_combo()
-        if QMessageBox.question(self, "Classeur",
-                                f"Choisir maintenant le classeur Excel de « {reg.name} » ?") == QMessageBox.Yes:
+        if QMessageBox.question(self, tr("Classeur"),
+                                tr("Choisir maintenant le classeur Excel de « {name} » ?", name=reg.name)) == QMessageBox.Yes:
             self._choose_region_workbook()
 
     def _choose_region_workbook(self) -> None:
@@ -460,9 +464,8 @@ class SettingsDialog(QDialog):
             QMessageBox.information(self, tr("Retirer"), tr("Il faut garder au moins une région."))
             return
         if QMessageBox.question(
-            self, "Retirer",
-            f"Retirer la région « {reg.name} » et sa liste de cinémas ?\n"
-            "Le classeur Excel n'est pas supprimé.",
+            self, tr("Retirer"),
+            tr("Retirer la région « {name} » et sa liste de cinémas ?\nLe classeur Excel n'est pas supprimé.", name=reg.name),
         ) != QMessageBox.Yes:
             return
         self.cfg.regions.remove(reg)
@@ -683,10 +686,8 @@ class SettingsDialog(QDialog):
             self._fill_cinemas()
             self._fill_section_combo(self.cin_section.currentIndex())
             self.cin.selectRow(len(self._cins()) - 1)
-            if QMessageBox.question(self, "Relier au service",
-                                    "Ce cinéma est-il dans un pays couvert par le service des séances "
-                                    "(France, Allemagne, Royaume-Uni, États-Unis, Australie) ? "
-                                    "Le relier maintenant ?") == QMessageBox.Yes:
+            if QMessageBox.question(self, tr("Relier au service"),
+                                    tr("Ce cinéma est-il dans un pays couvert par le service des séances (France, Allemagne, Royaume-Uni, États-Unis, Australie) ? Le relier maintenant ?")) == QMessageBox.Yes:
                 self._link()
 
     def _link(self) -> None:
@@ -715,7 +716,7 @@ class SettingsDialog(QDialog):
     def _remove(self) -> None:
         r = self._current()
         if r >= 0 and QMessageBox.question(
-            self, "Retirer", f"Retirer « {self._cins()[r].name} » de la liste ?"
+            self, tr("Retirer"), tr("Retirer « {name} » de la liste ?", name=self._cins()[r].name)
         ) == QMessageBox.Yes:
             del self._cins()[r]
             self._fill_cinemas()
@@ -914,6 +915,20 @@ class SettingsDialog(QDialog):
             self.language.addItem(label, code)
         self.language.setCurrentIndex(max(0, self.language.findData(self.cfg.language)))
         f.addRow(tr("Langue de l'interface :"), self.language)
+        self.user_name = QLineEdit(self.cfg.user_name)
+        self.user_name.setPlaceholderText(tr("facultatif : pour « Bonjour Marie » à l'accueil"))
+        f.addRow(tr("Votre prénom :"), self.user_name)
+        self.theme = QComboBox()
+        for code, label in (("system", tr("Comme le système")), ("light", tr("Clair")), ("dark", tr("Sombre"))):
+            self.theme.addItem(label, code)
+        self.theme.setCurrentIndex(max(0, self.theme.findData(self.cfg.theme)))
+        f.addRow(tr("Apparence :"), self.theme)
+        self.font_scale = QComboBox()
+        for value, label in ((0.9, tr("Petit")), (1.0, tr("Normal")), (1.15, tr("Grand")), (1.3, tr("Très grand"))):
+            self.font_scale.addItem(label, value)
+        idx = min(range(self.font_scale.count()), key=lambda i: abs(self.font_scale.itemData(i) - self.cfg.font_scale))
+        self.font_scale.setCurrentIndex(idx)
+        f.addRow(tr("Taille du texte :"), self.font_scale)
         lang_note = QLabel(tr("Le classeur Excel et le PDF à partager restent toujours en anglais."))
         lang_note.setStyleSheet("color:gray")
         f.addRow("", lang_note)
@@ -1038,6 +1053,9 @@ class SettingsDialog(QDialog):
         self.cfg.all_day_enabled = self.all_day.isChecked()
         self.cfg.check_updates = self.check_updates.isChecked()
         self.cfg.language = self.language.currentData()
+        self.cfg.user_name = self.user_name.text().strip()
+        self.cfg.theme = self.theme.currentData()
+        self.cfg.font_scale = self.font_scale.currentData()
         self.cfg.first_run_done = True
         self.state.config = self.cfg
         self.state.config.save()

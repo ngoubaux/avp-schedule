@@ -11,6 +11,7 @@ from .links import edit_cinema_link
 from PySide6.QtGui import QBrush, QDesktopServices, QFont
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QButtonGroup,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -18,8 +19,10 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMenu,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QSplitter,
+    QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -33,7 +36,9 @@ from ..domain.models import (
 from ..domain.week import sheet_name, week_days
 from ..excel.writer import WorkbookChangedError
 from .common import DAY_HEADER, GREEN, NO_WALL, TO_CHECK as TO_CHECK_COLOR, Page, primary_button, run_task, show_error
+from .planning import TimelineWidget
 from .state import AppState
+from .widgets import button
 from ..i18n import tr
 
 NCOLS = 17  # A..Q
@@ -82,7 +87,8 @@ class PreviewPage(Page):
     def __init__(self, state: AppState):
         super().__init__(
             tr("Aperçu de la feuille"),
-            tr("Voici la feuille telle qu'elle sera écrite dans le classeur. Vous pouvez corriger un titre, une vidéo ou un horaire (ex. 13:45 ou eod) en double-cliquant dessus. Les cases orange sont à vérifier."),
+            tr("Voici la semaine telle qu'elle sera écrite dans le classeur. La frise montre ce que le mur diffusera ; pour corriger un titre, une vidéo ou un horaire (ex. 13:45 ou eod), passez au « Tableau détaillé » et double-cliquez dessus. Les cases orange sont à vérifier."),
+            step=2,
         )
         self.state = state
         self.refs: list[RowRef] = []
@@ -98,10 +104,30 @@ class PreviewPage(Page):
         top.addWidget(self.lead)
         self.lead_note = QLabel()
         self.lead_note.setStyleSheet("color:gray")
+        self.lead_note.setWordWrap(True)
         top.addWidget(self.lead_note, 1)
+        # Deux façons de voir la même semaine : la frise (par défaut) ou le tableau à corriger.
+        self.view_group = QButtonGroup(self)
+        self.timeline_btn = QPushButton(tr("Frise"))
+        self.table_btn = QPushButton(tr("Tableau détaillé"))
+        for i, b in enumerate((self.timeline_btn, self.table_btn)):
+            b.setCheckable(True)
+            b.setProperty("kind", "pill")
+            self.view_group.addButton(b, i)
+            top.addWidget(b)
+        self.timeline_btn.setChecked(True)
+        self.view_group.idClicked.connect(self._show_view)
         self.layout_.addLayout(top)
 
         split = QSplitter(Qt.Horizontal)
+        self.views = QStackedWidget()
+        self.timeline = TimelineWidget()
+        self.timeline.mode = "week"
+        self.timeline.edit_link.connect(self._edit_link_by_name)
+        tl_scroll = QScrollArea()
+        tl_scroll.setWidgetResizable(True)
+        tl_scroll.setWidget(self.timeline)
+        self.views.addWidget(tl_scroll)
         self.table = QTableWidget(0, NCOLS)
         self.table.horizontalHeader().setVisible(True)
         self.table.verticalHeader().setVisible(False)
@@ -117,7 +143,8 @@ class PreviewPage(Page):
         self.table.setColumnWidth(1, 140)
         for c in range(2, NCOLS):
             self.table.setColumnWidth(c, 72)
-        split.addWidget(self.table)
+        self.views.addWidget(self.table)
+        split.addWidget(self.views)
 
         side = QWidget()
         sl = QVBoxLayout(side)
@@ -137,8 +164,8 @@ class PreviewPage(Page):
         b = QPushButton(tr("Retour aux films"))
         b.clicked.connect(self.back.emit)
         row.addWidget(b)
-        vis = QPushButton(tr("📅  Voir en planning"))
-        vis.setToolTip(tr("Le même planning, affiché jour par jour sous forme de frise"))
+        vis = button(tr("Planning en grand"), None, "calendar")
+        vis.setToolTip(tr("Le même planning en plein écran, jour par jour, avec les affiches"))
         vis.clicked.connect(self.show_planning.emit)
         row.addWidget(vis)
         row.addStretch(1)
@@ -205,6 +232,7 @@ class PreviewPage(Page):
             self._fill_section(t, add, walls, others, plan)
         self._filling = False
         self._fill_warnings()
+        self._refresh_timeline()
 
     def _fill_section(self, t, add, walls, others, plan) -> None:
         for ci, c in walls:
@@ -316,10 +344,32 @@ class PreviewPage(Page):
         if ci is not None and self.state.plan.cinemas[ci].url:
             QDesktopServices.openUrl(QUrl(self.state.plan.cinemas[ci].url))
 
+    def _show_view(self, i: int) -> None:
+        self.views.setCurrentIndex(i)
+        (self.timeline_btn, self.table_btn)[i].setChecked(True)
+
+    def _refresh_timeline(self) -> None:
+        from ..domain.planning_view import from_plan
+
+        if self.state.plan is not None:
+            self.timeline.set_view(from_plan(self.state.plan), self.state.config.contents)
+
+    def _edit_link_by_name(self, name: str) -> None:
+        cfg = self.state.config
+        cc = cfg.find_cinema(name, self.state.region.name)
+        if cc is not None and edit_cinema_link(self, cfg, cc):
+            cfg.save()
+            for other in self.state.plan.cinemas:
+                c2 = cfg.find_cinema(other.name, self.state.region.name)
+                if c2 is not None:
+                    other.url = c2.url
+            self.fill()
+
     def _goto(self, item: QListWidgetItem) -> None:
         ci = item.data(Qt.UserRole)
         if ci is None:
             return
+        self._show_view(1)
         for r, ref in enumerate(self.refs):
             if ref.kind == "cinema" and ref.cinema == ci:
                 self.table.selectRow(r)

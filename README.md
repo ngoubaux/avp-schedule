@@ -23,8 +23,12 @@ src/avp_schedule/
   posters.py  affiches des films, en cache disque
   net.py      connexions HTTPS vérifiées avec le magasin de certificats du système (truststore),
               indispensable derrière un proxy d'entreprise
-  gui/        interface PySide6 (accueil → séances → films → aperçu → enregistrement, paramètres,
-              planning : frise journée / semaine dessinée sur mesure, export PDF)
+  gui/        interface PySide6 : barre latérale (accueil en tableau de bord, planning, films,
+              cinémas en fiches), parcours séances → films → aperçu → enregistrement avec frise
+              d'étapes, paramètres, planning (frise journée / semaine dessinée sur mesure, PDF).
+              theme.py (couleurs claires / sombres, taille du texte, une seule feuille de style
+              pilotée par des propriétés Qt), icons.py (icônes SVG), widgets.py (cartes,
+              pastilles, chiffres clés, notifications)
   cli.py      ligne de commande de support (new-week --dry-run, check, import)
 ```
 

@@ -10,6 +10,33 @@ AVP Schedule prépare chaque semaine la feuille Excel envoyée au programmateur 
 
 Il ne vous reste qu'à vérifier, puis à enregistrer.
 
+## Se repérer dans l'application
+
+La **barre de gauche** donne accès à tout, à tout moment :
+
+| Entrée | À quoi ça sert |
+|---|---|
+| **Accueil** | La semaine à préparer, ce qui reste à régler, les semaines précédentes. |
+| **Planning** | Ce que le mur diffuse, cinéma par cinéma, avec export PDF. |
+| **Films** | Les films déjà validés et leur vidéo du mur, modifiable. |
+| **Cinémas** | Les cinémas de la région en fiches : relier, choisir la salle Dolby, corriger un lien. Une pastille ● indique le nombre de cinémas à régler. |
+| **Paramètres** | Clé d'API, régions, liste des cinémas, vidéos, apparence. |
+| **Guide d'utilisation** | Ce document. |
+
+En bas de la barre, une jauge montre les **requêtes restantes** cette semaine. Au démarrage,
+l'application rouvre le dernier écran utilisé (Accueil, Planning, Films ou Cinémas).
+
+### Raccourcis clavier
+
+| Raccourci | Action |
+|---|---|
+| **Ctrl + N** (⌘ N sur Mac) | Préparer la semaine proposée à l'accueil |
+| **Ctrl + P** | Planning |
+| **Ctrl + 1 / 2 / 3 / 4** | Accueil / Planning / Films / Cinémas |
+| **Ctrl + E** | Exporter le planning affiché en PDF |
+| **F5** | Actualiser l'écran (sur l'écran des séances : tout redemander, sans cache) |
+| **Ctrl + ,** | Paramètres |
+
 ## Installation
 
 | Ordinateur | Fichier à télécharger | Installation |
@@ -65,13 +92,17 @@ Sur le nouvel ordinateur :
 
 ## Premier lancement (une seule fois)
 
-1. Cliquez sur **Choisir un autre fichier…** et sélectionnez le classeur de votre région
+L'accueil affiche une carte **Mise en route** qui liste ce qu'il reste à faire, chaque point avec
+son bouton : choisir le classeur, ajouter la clé d'API, relier les cinémas. Une fois tout réglé,
+elle devient **Tout est prêt ?** et ne montre plus que les éventuels problèmes.
+
+1. Cliquez sur **Choisir le classeur Excel…** et sélectionnez le classeur de votre région
    (ex. `AVP_Schedule_France.xlsx`). L'application y reprend automatiquement :
    - les sections et la liste des cinémas, dans l'ordre de la dernière feuille ;
    - le site de chaque cinéma, quand son nom est un lien dans le classeur ;
    - le jour de début de semaine (mercredi, jeudi…) ;
    - la vidéo déjà utilisée pour chaque film.
-2. La fenêtre **Paramètres** s'ouvre :
+2. Ouvrez les **Paramètres** (barre de gauche) :
    - **Clé d'API** : collez la clé créée sur api-cinema.com, puis cliquez sur **Tester**.
    - **Cinémas** : pour chaque cinéma d'un pays couvert (voir plus bas), sélectionnez-le,
      cliquez sur **Relier au service…**, choisissez le pays, cherchez-le par son nom ou sa ville,
@@ -209,13 +240,29 @@ France est déjà proposé avec la même vidéo en Allemagne.
 
 ### 1. Accueil
 
-Vérifiez la **région** en haut de l'écran. L'application propose la semaine qui suit la
-dernière feuille du classeur de cette région. Cliquez sur **Créer la semaine…**.
+L'accueil est un tableau de bord :
 
-Si la feuille de cette semaine existe déjà, le bouton devient **Mettre à jour la semaine…**
-(voir « Classeur partagé » plus bas).
+- **En haut** : la **région** (cliquez sur son nom pour en changer ; ⚙ pour gérer les régions)
+  et le **classeur** utilisé (**Changer** pour en choisir un autre).
+- **La semaine à préparer** : celle qui suit la dernière feuille du classeur, avec les affiches
+  des films de la semaine précédente et trois chiffres : les cinémas programmés la semaine
+  dernière, le nombre de **requêtes** que la préparation va coûter (estimation) et les cinémas
+  à compléter à la main ensuite.
+- Le gros bouton **Préparer la semaine du …** lance la préparation. Si la feuille existe déjà,
+  il devient **Mettre à jour la semaine du …** (voir « Classeur partagé » plus bas).
+  **Autre semaine…** permet de choisir une autre date ; **Planning en cours** ouvre le planning.
+- **Tout est prêt ?** : la liste de vérification. Chaque point en orange ou en rouge a son
+  bouton pour le corriger : clé d'API manquante ou refusée, cinéma à relier, **salle Dolby à
+  préciser**, accès au service **bloqué par le réseau** de l'entreprise (bouton **Que faire ?**),
+  requêtes presque épuisées.
+- **Semaines précédentes** : les dernières feuilles du classeur, avec leur état
+  (**✓ Complète**, ou **● N cinéma(s) à compléter** quand des cinémas avec mur n'ont pas encore
+  d'horaires). Cliquez sur une semaine pour ouvrir son planning.
 
 ![Accueil](docs/images/1-accueil.png)
+
+En haut des écrans de préparation, une **frise d'étapes** montre où vous en êtes :
+① Séances → ② Films → ③ Vérification → ④ Enregistrement.
 
 ### 2. Récupération des séances
 
@@ -264,7 +311,12 @@ semaines suivantes.
 
 ### 4. Aperçu
 
-La feuille s'affiche telle qu'elle sera écrite.
+La semaine s'affiche d'abord en **frise** : chaque cinéma sur une ligne, chaque jour en
+colonne, chaque film coloré selon sa vidéo. C'est la façon la plus rapide de repérer un trou ou
+une erreur. Pour corriger, passez au **Tableau détaillé** (bouton en haut à droite) : c'est la
+feuille telle qu'elle sera écrite dans Excel.
+
+Dans le tableau détaillé :
 
 - **Double-cliquez** sur une case pour corriger un titre, une vidéo ou un horaire
   (écrivez `13:45`, ou `eod` pour « jusqu'à la fin de journée »).
@@ -274,17 +326,21 @@ La feuille s'affiche telle qu'elle sera écrite.
   quelles et se complètent dans Excel.
 - **Double-cliquez sur le nom d'un cinéma** pour ouvrir son site et vérifier les horaires.
 - Modifier l'**avance d'affichage** recalcule tous les horaires des cinémas automatiques.
-- **📅 Voir en planning** montre la même semaine sous forme de frise, avant d'enregistrer.
+- **Planning en grand** ouvre la même semaine en plein écran, jour par jour, avec les affiches.
+- Clic droit sur un cinéma (frise ou tableau) : **Modifier le lien…** de son site.
 
-![Aperçu](docs/images/4-apercu.png)
+![Aperçu — frise](docs/images/4-apercu.png)
+
+![Aperçu — tableau détaillé](docs/images/4b-apercu-tableau.png)
 
 ### 5. Enregistrement
 
-Cliquez sur **Enregistrer dans le classeur**. La nouvelle feuille est ajoutée **en premier**.
+Cliquez sur **Enregistrer dans le classeur**. La nouvelle feuille est ajoutée **en premier**,
+et une petite notification le confirme en bas à droite.
 Les feuilles des semaines précédentes ne sont jamais modifiées. Pour un grand classeur,
 l'enregistrement prend quelques secondes.
 
-- **📅 Voir le planning** : la semaine en frise, avec export PDF.
+- **Voir le planning** : la semaine en frise, avec export PDF.
 - **Ouvrir le classeur** : pour vérifier ou envoyer le fichier.
 - **Annuler la dernière écriture** : remet le classeur dans son état d'avant.
 
@@ -294,9 +350,10 @@ l'enregistrement prend quelques secondes.
 
 L'écran **Planning** montre d'un coup d'œil ce que le mur d'images diffuse, cinéma par cinéma.
 On y accède de trois façons :
-- depuis l'accueil, avec **📅 Voir le planning des semaines** ;
-- après l'enregistrement, avec **📅 Voir le planning** ;
-- depuis l'aperçu, avant d'enregistrer, avec **📅 Voir en planning**.
+- par la barre de gauche, **Planning** (ou **Ctrl + P**) ;
+- depuis l'accueil, avec **Planning en cours**, ou en cliquant sur une **semaine précédente** ;
+- après l'enregistrement, avec **Voir le planning** ;
+- depuis l'aperçu, avant d'enregistrer, avec **Planning en grand**.
 
 ![Planning — journée](docs/images/8-planning-journee.png)
 
@@ -332,6 +389,41 @@ On y accède de trois façons :
 - **Ouvrir dans Excel** : ouvre le classeur pour compléter ou corriger.
 
 ![Planning — semaine](docs/images/9-planning-semaine.png)
+
+## Les fiches des cinémas
+
+L'écran **Cinémas** (barre de gauche) présente chaque cinéma de la région sous forme de fiche,
+avec une pastille d'état : **Automatique**, **Saisie manuelle**, **À relier au service**,
+**Salle Dolby à préciser** ou **Sans mur d'images**.
+
+- Les filtres **Tous / À régler / Automatiques / Saisie manuelle** et la recherche aident à
+  retrouver un cinéma. **À régler** regroupe ce qui demande une action.
+- Sur chaque fiche : **Relier…** (trouver le cinéma dans le service des séances),
+  **Salle Dolby…** (choisir la ou les salles qui remontent), **Site…** (modifier le lien),
+  **Ouvrir** (ouvrir le site), **Passer en saisie manuelle / en automatique**, et la case
+  **Mur d'images**.
+- Les changements sont enregistrés tout de suite.
+- Pour **ajouter, retirer, réordonner** des cinémas ou changer leur **section**, utilisez
+  **Ajouter, ordonner, sections…**, qui ouvre **Paramètres → Cinémas**.
+
+![Cinémas](docs/images/10-cinemas.png)
+
+## Les films déjà validés
+
+L'écran **Films** liste tous les films dont vous avez validé la vidéo, avec leur affiche, leurs
+genres et leur résumé. Changez la **vidéo du mur** d'un film dans sa liste : le choix vaut pour
+les prochaines semaines (les feuilles déjà enregistrées ne changent pas).
+
+![Films validés](docs/images/11-films.png)
+
+## Apparence : thème sombre, taille du texte, prénom
+
+Dans **Paramètres → Général** :
+
+- **Apparence** : **Comme le système** (par défaut : l'application passe en sombre quand
+  l'ordinateur est en mode sombre), **Clair** ou **Sombre**.
+- **Taille du texte** : Petit, Normal, Grand ou Très grand.
+- **Votre prénom** : facultatif, pour être accueilli par « Bonjour Marie ».
 
 ## Langue : français ou anglais
 

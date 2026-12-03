@@ -75,7 +75,8 @@ def test_planning_screen_in_english(qtbot, minimal_workbook):
         cfg = AppConfig(first_run_done=True, regions=[RegionConfig(name="France", workbook=str(minimal_workbook))])
         win = MainWindow(AppState(cfg, FilmCatalog()))
         qtbot.addWidget(win)
-        assert win.home.planning_btn.text() == "📅  View the weekly schedules"
+        assert win.home.planning_btn.text() == "Current schedule"
+        assert win.nav_buttons["home"].text() == "Home"
         win.open_planning(win.home)
         assert "week" in win.planning.week_label.text() and "semaine" not in win.planning.week_label.text()
         assert win.planning.search.placeholderText() == "Search for a cinema or a film…"

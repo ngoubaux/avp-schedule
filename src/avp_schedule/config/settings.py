@@ -65,6 +65,7 @@ class CinemaConfig(BaseModel):
     # Salle(s) à remonter (ex. la salle Dolby Cinema, pas les salles Atmos ni Dolby Vision).
     # Vide : toutes les séances au format Dolby.
     dolby_rooms: list[str] = Field(default_factory=list)
+    room_warning: str | None = None  # plusieurs salles annoncent du Dolby : salle à préciser
     # « format » : format Dolby annoncé + salles cochées ; « room » : salles cochées seules
     # (cinéma qui ne publie pas le format).
     select_by: str = "format"
@@ -172,6 +173,10 @@ class AppConfig(BaseModel):
     fallback_content: str = DEFAULT_FALLBACK_CONTENT
     link_rules: list[LinkRule] = Field(default_factory=list)
     language: str | None = None  # langue de l'interface : « fr », « en », ou None (celle du système)
+    theme: str = "system"  # « system », « light » ou « dark »
+    font_scale: float = 1.0  # taille du texte (1.0, 1.15, 1.3)
+    user_name: str = ""  # prénom affiché à l'accueil (facultatif)
+    last_page: str = "home"  # écran rouvert au démarrage
     check_updates: bool = True  # vérifier au démarrage s'il existe une nouvelle version
     skipped_version: str | None = None  # version que l'utilisateur a choisi d'ignorer
     first_run_done: bool = False

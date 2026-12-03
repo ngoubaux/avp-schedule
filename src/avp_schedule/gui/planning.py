@@ -55,7 +55,10 @@ from .films_panel import FilmStrip, paint_films_page, pick_description, short_te
 from ..excel import reader
 from .common import Page, run_task, show_error
 from .links import edit_cinema_link
+from . import icons
 from .state import AppState
+from .theme import tokens
+from .widgets import button, toast
 
 # Palette catégorielle validée (lisibilité, daltonisme) : une couleur par vidéo,
 # toujours la même, dans l'ordre de la bibliothèque par défaut.
@@ -400,24 +403,23 @@ class Chip(QFrame):
 
     def __init__(self):
         super().__init__()
-        self.setFrameShape(QFrame.StyledPanel)
+        self.setProperty("card", "soft")
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(12, 6, 12, 6)
+        lay.setContentsMargins(14, 8, 14, 8)
         lay.setSpacing(0)
         self.value = QLabel("—")
-        f = self.value.font()
-        f.setPointSizeF(f.pointSizeF() * 1.6)
-        f.setBold(True)
-        self.value.setFont(f)
+        self.value.setProperty("role", "stat")
         self.caption = QLabel()
-        self.caption.setStyleSheet("color: palette(placeholder-text)")
+        self.caption.setProperty("role", "muted")
         lay.addWidget(self.value)
         lay.addWidget(self.caption)
 
     def set(self, value, caption: str, warn: bool = False) -> None:
         self.value.setText(str(value))
         self.caption.setText(caption)
-        self.value.setStyleSheet(f"color:{WARNING.name()}" if warn else "")
+        self.value.setProperty("role", "stat-warn" if warn else "stat")
+        self.value.style().unpolish(self.value)
+        self.value.style().polish(self.value)
 
 
 class PlanningPage(Page):
@@ -436,17 +438,16 @@ class PlanningPage(Page):
 
         # Navigation de semaine
         nav = QHBoxLayout()
-        self.prev_btn = QPushButton("◀")
+        self.prev_btn = QPushButton()
+        icons.set_icon(self.prev_btn, "arrow-left", tokens().text2, 18)
         self.prev_btn.setToolTip(tr("Semaine précédente"))
         self.prev_btn.clicked.connect(lambda: self._go(+1))
-        self.next_btn = QPushButton("▶")
+        self.next_btn = QPushButton()
+        icons.set_icon(self.next_btn, "arrow-right", tokens().text2, 18)
         self.next_btn.setToolTip(tr("Semaine suivante"))
         self.next_btn.clicked.connect(lambda: self._go(-1))
         self.week_label = QLabel()
-        f = self.week_label.font()
-        f.setPointSizeF(f.pointSizeF() * 1.2)
-        f.setBold(True)
-        self.week_label.setFont(f)
+        self.week_label.setProperty("role", "h3")
         nav.addWidget(self.prev_btn)
         nav.addWidget(self.week_label, 1, Qt.AlignCenter)
         nav.addWidget(self.next_btn)
@@ -466,6 +467,7 @@ class PlanningPage(Page):
         for i, (label, mode) in enumerate(((tr("Journée"), "day"), (tr("Semaine"), "week"))):
             b = QPushButton(label)
             b.setCheckable(True)
+            b.setProperty("kind", "pill")
             b.setChecked(i == 0)
             b.clicked.connect(lambda _c=False, m=mode: self._set_mode(m))
             self.mode_group.addButton(b, i)
@@ -476,6 +478,7 @@ class PlanningPage(Page):
         for d in range(7):
             b = QPushButton()
             b.setCheckable(True)
+            b.setProperty("kind", "pill")
             b.clicked.connect(lambda _c=False, dd=d: self._set_day(dd))
             self.day_group.addButton(b, d)
             self.day_buttons.append(b)
@@ -484,7 +487,7 @@ class PlanningPage(Page):
         self.search = QLineEdit()
         self.search.setPlaceholderText(tr("Rechercher un cinéma ou un film…"))
         self.search.setClearButtonEnabled(True)
-        self.search.setMinimumWidth(240)
+        self.search.setMinimumWidth(180)
         self.search.textChanged.connect(self._search)
         tools.addWidget(self.search)
         lay.addLayout(tools)
@@ -514,7 +517,8 @@ class PlanningPage(Page):
         self.excel_btn = QPushButton(tr("Ouvrir dans Excel"))
         self.excel_btn.clicked.connect(self._open_excel)
         bottom.addWidget(self.excel_btn)
-        pdf = QPushButton(tr("Exporter en PDF…"))
+        pdf = button(tr("Exporter en PDF…"), "primary", "pdf")
+        pdf.setToolTip("Ctrl+E")
         pdf.clicked.connect(self._export_pdf)
         bottom.addWidget(pdf)
         lay.addLayout(bottom)
@@ -669,7 +673,7 @@ class PlanningPage(Page):
         except Exception as e:  # noqa: BLE001
             show_error(self, e)
             return
-        QMessageBox.information(self, tr("PDF créé"), tr("Le planning est enregistré :\n{path}", path=path))
+        toast(self, tr("PDF créé : {name}", name=Path(path).name))
         QDesktopServices.openUrl(QUrl.fromLocalFile(path))
 
 

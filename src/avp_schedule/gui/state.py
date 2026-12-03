@@ -20,6 +20,8 @@ class AppState:
     last_backup: Path | None = None
     quota: Quota = field(default_factory=Quota)
     posters: dict[str, bytes] = field(default_factory=dict)
+    network_problem: str | None = None  # dernier blocage réseau (certificat, proxy), pour l'accueil
+    api_ok: bool | None = None  # dernier contact réussi avec le service des séances
 
     @classmethod
     def load(cls) -> "AppState":
@@ -37,6 +39,19 @@ class AppState:
     def save(self) -> None:
         self.config.save()
         self.catalog.save()
+
+    def note_error(self, err: Exception) -> None:
+        """Retient un blocage réseau ou une clé refusée, pour la carte « Tout est prêt ? »."""
+        kind = getattr(err, "kind", None)
+        if kind == "network":
+            self.network_problem = getattr(err, "message", str(err))
+        elif kind == "key":
+            self.api_ok = False
+
+    def note_success(self, quota: Quota | None = None) -> None:
+        self.api_ok, self.network_problem = True, None
+        if quota is not None and quota.remaining is not None:
+            self.quota = quota
 
     def client(self) -> ApiCinemaClient:
         return ApiCinemaClient(get_api_key(), cache_dir=cache_dir())

@@ -92,7 +92,8 @@ def main(src: str | None, out: str) -> None:
         shutil.copy(src, wb)
     else:
         synthetic_workbook(wb)
-    cfg = AppConfig(first_run_done=True, lead_minutes=15)
+    cfg = AppConfig(first_run_done=True, lead_minutes=15, user_name="Marie",
+                    theme=os.environ.get("AVP_THEME", "light"))
     reg = cfg.current()
     reg.workbook = str(wb)
     service.import_cinemas(wb, reg)
@@ -105,6 +106,9 @@ def main(src: str | None, out: str) -> None:
         c.url = f"https://cinema-exemple.fr/{i}/seances"
         if c.has_wall and "Océan" not in c.name:
             c.api_id, c.api_label, c.mode = f"c{i % 10}", c.name, "auto"
+    for c in reg.cinemas:
+        if "Horizon" in c.name:
+            c.room_warning = "Salle 2 (Dolby Atmos), Salle 5 (Dolby Cinema)"
     other.sections[0].name = "EMEA"
     other.ensure_section("USA").cinemas = [CinemaConfig(name="Cinema Example (New York)", api_id="u1")]
     cat = FilmCatalog()
@@ -116,6 +120,8 @@ def main(src: str | None, out: str) -> None:
 
     app = QApplication.instance() or QApplication([])
     f = app.font(); f.setFamily("DejaVu Sans"); f.setPointSizeF(10); app.setFont(f)
+    from avp_schedule.gui import theme
+    theme.apply(app, cfg.theme, cfg.font_scale)
     win = MainWindow(state)
     win.resize(1280, 800)
     win.show()
@@ -126,8 +132,12 @@ def main(src: str | None, out: str) -> None:
         win.grab().save(str(out_dir / f"{name}.png"))
 
     win.home.refresh()
-    win.home.file_label.setText("AVP_Schedule_France.xlsx<br><small>Documents/Planning</small>")
     shot("1-accueil")
+    if os.environ.get("AVP_THEME") == "dark":
+        win.navigate("cinemas"); shot("cinemas-sombre")
+        return
+    win.navigate("cinemas"); shot("10-cinemas")
+    win.navigate("home")
     win.home.create_btn.click()
     from PySide6.QtCore import QThreadPool
     QThreadPool.globalInstance().waitForDone(5000)
@@ -136,6 +146,7 @@ def main(src: str | None, out: str) -> None:
     shot("2-recuperation")
     win.fetch.next.click(); shot("3-films")
     win.films.next.click(); shot("4-apercu")
+    win.preview._show_view(1); shot("4b-apercu-tableau"); win.preview._show_view(0)
     win.preview.save_btn.click()
     QThreadPool.globalInstance().waitForDone(5000)
     for _ in range(50):
@@ -147,6 +158,7 @@ def main(src: str | None, out: str) -> None:
     shot("8-planning-journee")
     win.planning.mode_group.button(1).click()
     shot("9-planning-semaine")
+    win.navigate("catalog"); shot("11-films")
     from avp_schedule.gui.settings_dialog import SettingsDialog
     dlg = SettingsDialog(win, state); dlg.resize(1100, 580); dlg.show()
     for tab, name in (("cinemas", "6-parametres-cinemas"), ("regions", "7-parametres-regions")):

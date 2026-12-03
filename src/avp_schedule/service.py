@@ -257,9 +257,12 @@ def _check_rooms(cc: CinemaConfig, cp: CinemaPlan, shows: list[ApiShowtime], pla
         chosen = named
     else:
         listing = ", ".join(f"« {r} »" for r in sorted(seen))
+        cc.room_warning = listing
+        plan.config_changed = True
         cp.notes.append(tr("plusieurs salles annoncent du Dolby ({listing}) : choisissez la salle Dolby Cinema dans Paramètres → Cinémas → Salle Dolby…", listing=listing))
         return shows
     cc.dolby_rooms = chosen
+    cc.room_warning = None
     plan.config_changed = True
     keep = {normalize_room(r) for r in chosen}
     kept = [s for s in shows if not s.room or normalize_room(s.room) in keep]

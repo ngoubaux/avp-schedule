@@ -26,6 +26,8 @@ args = [
     "--collect-submodules", "keyring.backends",
     # Certificats du système (Windows, macOS), indispensables derrière un proxy d'entreprise.
     "--hidden-import", "truststore",
+    # Icônes SVG de l'interface (et flèches des listes déroulantes).
+    "--hidden-import", "PySide6.QtSvg",
     "--copy-metadata", "keyring",
     # Modules Qt inutiles : exécutable plus léger.
     *[a for m in ("QtWebEngineCore", "QtWebEngineWidgets", "QtQuick", "QtQml", "Qt3DCore",

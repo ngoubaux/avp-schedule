@@ -111,7 +111,7 @@ class FilmCard(QFrame):
     def __init__(self, s: FilmSummary, color: QColor, english: bool, texts: dict):
         super().__init__()
         self.summary = s
-        self.setFrameShape(QFrame.StyledPanel)
+        self.setProperty("card", "true")
         self.setFixedSize(QSize(self.W, self.H))
         self.setCursor(Qt.PointingHandCursor)
         self.setToolTip(texts["card_tip"])

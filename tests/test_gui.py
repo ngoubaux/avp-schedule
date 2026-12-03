@@ -105,14 +105,53 @@ def test_home_without_workbook(qtbot):
 
 def test_region_switch_on_home(qtbot, window):
     w = window
-    assert w.home.region_combo.count() == 2
-    w.home.region_combo.setCurrentIndex(1)
+    pills = [b for b in w.home.pill_group.buttons() if b.isCheckable()]
+    assert [b.text() for b in pills] == ["France", "Deutschland"]
+    pills[1].click()
     assert w.state.region.name == "Deutschland"
     # La région allemande n'a pas encore de classeur : on ne peut pas créer la semaine.
     assert not w.home.create_btn.isEnabled()
-    assert "1 cinéma : 1 calculé" in w.home.region_info.text()
-    w.home.region_combo.setCurrentIndex(0)
+    pills = [b for b in w.home.pill_group.buttons() if b.isCheckable()]
+    pills[0].click()
     assert w.state.region.name == "France" and w.home.create_btn.isEnabled()
+
+
+def test_sidebar_pages(qtbot, window):
+    w = window
+    w.nav_buttons["cinemas"].click()
+    assert w.stack.currentWidget() is w.cinemas
+    assert w.state.config.last_page == "cinemas"
+    assert "Cinéma Test" in [c.name for c in w.cinemas._visible()]
+    w.nav_buttons["catalog"].click()
+    assert w.stack.currentWidget() is w.catalog
+    w.nav_buttons["planning"].click()
+    assert w.stack.currentWidget() is w.planning
+    w.nav_buttons["home"].click()
+    assert w.stack.currentWidget() is w.home
+
+
+def test_cinemas_page_attention(qtbot, window):
+    w = window
+    cin = w.state.region.cinemas[0]
+    cin.room_warning = "Salle 1 (Dolby Atmos), Salle 4 (Dolby Cinema)"
+    w.navigate("cinemas")
+    assert w.cinemas.attention_count() == 1
+    assert "1" in w.nav_buttons["cinemas"].text()
+    w.cinemas._set_filter("todo")
+    assert [c.name for c in w.cinemas._visible()] == ["Cinéma Test"]
+    w.cinemas._set(cin, mode="manual")
+    assert w.cinemas.attention_count() == 0
+
+
+def test_home_readiness(qtbot, window):
+    from avp_schedule.domain.dashboard import estimate_requests
+
+    w = window
+    w.state.network_problem = "Accès bloqué par le proxy"
+    w.home.refresh()
+    assert estimate_requests(0) == 0 and estimate_requests(4) >= 1
+    w.state.note_success()
+    assert w.state.network_problem is None and w.state.api_ok
 
 
 def test_settings_regions_and_cinemas_per_region(qtbot, window):

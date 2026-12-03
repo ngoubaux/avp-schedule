@@ -514,4 +514,166 @@ EN: dict[str, str] = {
     "Vendredi": "Friday", "Samedi": "Saturday", "Dimanche": "Sunday",
     "France": "France", "Allemagne": "Germany", "Royaume-Uni": "United Kingdom",
     "États-Unis": "United States", "Australie": "Australia",
+
+    # --- Confirmations ---
+    "Mettre à jour la semaine": "Update the week",
+    "Cette semaine existe déjà dans le classeur.\n\nSeuls les cinémas calculés automatiquement seront mis à jour. "
+    "Ce que l'équipe a saisi pour les cinémas en saisie manuelle est conservé tel quel.\n\nContinuer ?":
+        "This week already exists in the workbook.\n\nOnly automatically calculated cinemas will be updated. "
+        "What the team entered for manual-entry cinemas is kept as is.\n\nContinue?",
+    "Aucun cinéma automatique": "No automatic cinema",
+    "Aucun cinéma de cette région n'est relié au service des séances : la feuille sera préparée pour une "
+    "saisie à la main (films et vidéos de la semaine précédente, sans horaires).\n\nContinuer ?":
+        "No cinema in this region is linked to the showtimes service: the sheet will be prepared for manual "
+        "entry (films and videos from the previous week, without times).\n\nContinue?",
+    "Recherches restantes": "Requests left",
+    "Il reste {remaining} recherches cette semaine, et une semaine complète en demande environ {need} avec "
+    "l'offre gratuite. Certains cinémas risquent d'être à compléter à la main. Continuer quand même ?":
+        "{remaining} requests are left this week, and a full week needs about {need} with the free plan. "
+        "Some cinemas may need to be completed by hand. Continue anyway?",
+    "Annuler la dernière écriture": "Undo the last save",
+    "Le classeur va être remis dans l'état d'avant l'enregistrement. Continuer ?":
+        "The workbook will be restored to its state before the save. Continue?",
+    "Choisir maintenant le classeur Excel de « {name} » ?": "Choose the Excel workbook for “{name}” now?",
+    "Retirer la région « {name} » et sa liste de cinémas ?\nLe classeur Excel n'est pas supprimé.":
+        "Remove the region “{name}” and its cinema list?\nThe Excel workbook is not deleted.",
+    "Relier au service": "Link to the service",
+    "Ce cinéma est-il dans un pays couvert par le service des séances (France, Allemagne, Royaume-Uni, "
+    "États-Unis, Australie) ? Le relier maintenant ?":
+        "Is this cinema in a country covered by the showtimes service (France, Germany, United Kingdom, "
+        "United States, Australia)? Link it now?",
+    "Retirer « {name} » de la liste ?": "Remove “{name}” from the list?",
 }
+
+# --- Refonte de l'interface : barre latérale, accueil, cinémas, films ---
+EN.update({
+    "Accueil": "Home",
+    "Planning": "Schedule",
+    "Films": "Films",
+    "Guide d'utilisation": "User guide",
+    "Version {v}": "Version {v}",
+    "{n} cinéma(s) à régler": "{n} cinema(s) to fix",
+    "{remaining} requêtes restantes cette semaine": "{remaining} requests left this week",
+    "Requêtes : affichées après la première préparation": "Requests: shown after the first preparation",
+    "À relier au service": "To link to the service",
+    "Salle Dolby à préciser": "Dolby room to choose",
+    "Ajouter, ordonner, sections…": "Add, reorder, sections…",
+    "Ajouter ou retirer un cinéma, changer l'ordre ou la section : Paramètres → Cinémas":
+        "Add or remove a cinema, change the order or the section: Settings → Cinemas",
+    "Rechercher un cinéma…": "Search for a cinema…",
+    "Cinémas — {region}": "Cinemas — {region}",
+    "{n} cinémas · {w} avec mur d'images · {a} automatiques · {m} en saisie manuelle":
+        "{n} cinemas · {w} with a video wall · {a} automatic · {m} entered by hand",
+    "Tous": "All",
+    "À régler": "To fix",
+    "Automatiques": "Automatic",
+    "Site…": "Website…",
+    "Modifier le lien du site (ex. la page filtrée sur les séances Dolby)":
+        "Change the website link (e.g. the page filtered on Dolby showtimes)",
+    "Mur d'images": "Video wall",
+    "Salle : {rooms}": "Room: {rooms}",
+    "Aucun site renseigné": "No website",
+    "Ouvrir": "Open",
+    "{name} : horaires calculés automatiquement": "{name}: times calculated automatically",
+    "Enregistrez d'abord la clé d'API (Paramètres).": "Save the API key first (Settings).",
+    "{name} est relié au service des séances": "{name} is linked to the showtimes service",
+    "Salle Dolby enregistrée pour {name}": "Dolby room saved for {name}",
+    "Lien du site enregistré": "Website link saved",
+    "Ajouter des cinémas": "Add cinemas",
+    "Aucun cinéma dans cette région": "No cinema in this region",
+    "Choisissez le classeur à l'accueil : ses cinémas sont repris automatiquement. Vous pouvez aussi les ajouter un par un.":
+        "Choose the workbook on the home screen: its cinemas are imported automatically. You can also add them one by one.",
+    "Plusieurs salles Dolby : {v}": "Several Dolby rooms: {v}",
+    "Toutes les séances au format Dolby": "All showtimes in Dolby format",
+    "Relier…": "Link…",
+    "Passer en saisie manuelle": "Switch to manual entry",
+    "Passer en automatique": "Switch to automatic",
+    "Rien à régler": "Nothing to fix",
+    "Tous les cinémas automatiques sont reliés et leur salle Dolby est connue.":
+        "All automatic cinemas are linked and their Dolby room is known.",
+    "Aucun cinéma ne correspond": "No matching cinema",
+    "Essayez un autre mot ou un autre filtre.": "Try another word or another filter.",
+    "Séances": "Showtimes",
+    "Vérification": "Review",
+    "Rechercher un film…": "Search for a film…",
+    "{n} films déjà validés · {v} vidéos": "{n} films already approved · {v} videos",
+    "« {film} » utilisera désormais la vidéo {video}": "“{film}” will now use the {video} video",
+    "Changer la vidéo d'un film ici vaut pour les prochaines semaines ; les feuilles déjà enregistrées ne sont pas modifiées.":
+        "Changing a film's video here applies to the coming weeks; sheets already saved are not changed.",
+    "Aucun film ne correspond": "No matching film",
+    "Essayez un autre mot.": "Try another word.",
+    "Aucun film pour l'instant": "No films yet",
+    "Les films apparaissent ici dès que vous validez leur vidéo en préparant une semaine. Vous pourrez ensuite changer leur vidéo à tout moment.":
+        "Films appear here as soon as you approve their video while preparing a week. You can then change their video at any time.",
+    "{n} min": "{n} min",
+    "Choisir une autre semaine": "Choose another week",
+    "Choisir": "Choose",
+    "Changer": "Change",
+    "Planning en cours": "Current schedule",
+    "Autre semaine…": "Another week…",
+    "Semaine {label}": "Week {label}",
+    "Accès au service bloqué": "Access to the service blocked",
+    "Choisissez n'importe quel jour de la semaine voulue.": "Pick any day of the week you want.",
+    "Bonjour {name}": "Hello {name}",
+    "Bonjour": "Hello",
+    "Aucun classeur": "No workbook",
+    "{today} · la semaine du {d} est à préparer": "{today} · the week of {d} is ready to prepare",
+    "Choisir le classeur Excel…": "Choose the Excel workbook…",
+    "{n} cinémas · {w} avec mur d'images · {a} calculés automatiquement":
+        "{n} cinemas · {w} with a video wall · {a} calculated automatically",
+    "requêtes pour préparer la semaine": "requests to prepare the week",
+    "cinémas à compléter à la main ensuite": "cinemas to complete by hand afterwards",
+    "Mettre à jour la semaine du {d}": "Update the week of {d}",
+    "Préparer la semaine du {d}": "Prepare the week of {d}",
+    "Semaines précédentes": "Previous weeks",
+    "Ouvrir le planning de cette semaine": "Open this week's schedule",
+    "Commencez par choisir le classeur de la région": "Start by choosing the region's workbook",
+    "L'application y reprend les cinémas, leur site, le début de semaine et les vidéos déjà utilisées. Rien n'est modifié tant que vous n'enregistrez pas une semaine.":
+        "The app reads the cinemas, their websites, the first day of the week and the videos already used. Nothing is changed until you save a week.",
+    "● Existe : à mettre à jour": "● Exists: to update",
+    "● À préparer": "● To prepare",
+    "À l'affiche la semaine dernière": "Showing last week",
+    "cinémas programmés la semaine dernière": "cinemas scheduled last week",
+    "Classeur trouvé": "Workbook found",
+    "à faire en premier": "do this first",
+    "{n} requêtes restantes cette semaine": "{n} requests left this week",
+    "enregistrée": "saved",
+    "Clé d'API manquante": "API key missing",
+    "indispensable pour récupérer les séances": "needed to fetch the showtimes",
+    "{name} : salle Dolby à préciser": "{name}: Dolby room to choose",
+    "plusieurs salles annoncent du Dolby": "several rooms advertise Dolby",
+    "Réseau : accès au service bloqué": "Network: access to the service blocked",
+    "Que faire ?": "What to do?",
+    "Mise en route ({done}/{total})": "Getting started ({done}/{total})",
+    "Tout est prêt ?": "All set?",
+    "Tout est prêt : clé, cinémas et classeur sont en ordre.": "All set: key, cinemas and workbook are in order.",
+    "{f} films · {p}/{n} cinémas programmés": "{f} films · {p}/{n} cinemas scheduled",
+    "Clé d'API refusée": "API key refused",
+    "vérifiez-la dans les Paramètres": "check it in Settings",
+    "{n} cinéma(s) à relier au service": "{n} cinema(s) to link to the service",
+    "{n} cinémas reliés au service": "{n} cinemas linked to the service",
+    "{m} en saisie manuelle": "{m} entered by hand",
+    "✓ Complète": "✓ Complete",
+    "● {n} cinéma(s) à compléter": "● {n} cinema(s) to complete",
+    "Voir le planning": "View the schedule",
+    "Semaine {sheet} enregistrée dans le classeur": "Week {sheet} saved in the workbook",
+    "Voici la semaine telle qu'elle sera écrite dans le classeur. La frise montre ce que le mur diffusera ; pour corriger un titre, une vidéo ou un horaire (ex. 13:45 ou eod), passez au « Tableau détaillé » et double-cliquez dessus. Les cases orange sont à vérifier.":
+        "This is the week as it will be written to the workbook. The timeline shows what the wall will play; to correct a title, a video or a time (e.g. 13:45 or eod), switch to the “Detailed table” and double-click it. Orange cells need checking.",
+    "Frise": "Timeline",
+    "Tableau détaillé": "Detailed table",
+    "Planning en grand": "Full-screen schedule",
+    "Le même planning en plein écran, jour par jour, avec les affiches":
+        "The same schedule full screen, day by day, with the posters",
+    "facultatif : pour « Bonjour Marie » à l'accueil": "optional: for “Hello Marie” on the home screen",
+    "Votre prénom :": "Your first name:",
+    "Apparence :": "Appearance:",
+    "Taille du texte :": "Text size:",
+    "Comme le système": "Same as the system",
+    "Clair": "Light",
+    "Sombre": "Dark",
+    "Petit": "Small",
+    "Normal": "Normal",
+    "Grand": "Large",
+    "Très grand": "Extra large",
+})
+EN["PDF créé : {name}"] = "PDF created: {name}"

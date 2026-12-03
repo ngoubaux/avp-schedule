@@ -61,11 +61,18 @@ class Task(QRunnable):
             result = self.fn(*self.args, **self.kwargs)
         except Exception as e:  # noqa: BLE001 — remonté proprement à l'interface
             log.exception("Tâche en échec")
-            self.signals.failed.emit(e)
+            self._emit(self.signals.failed, e)
         else:
-            self.signals.done.emit(result)
+            self._emit(self.signals.done, result)
         finally:
             Task._alive.discard(self)
+
+    @staticmethod
+    def _emit(signal, value) -> None:
+        try:
+            signal.emit(value)
+        except RuntimeError:  # l'écran qui attendait le résultat a été fermé entre-temps
+            pass
 
 
 def run_task(
@@ -144,10 +151,7 @@ def show_error(parent: QWidget, err: Exception, *, retry: Callable[[], None] | N
 
 def title_label(text: str) -> QLabel:
     lbl = QLabel(text)
-    f = lbl.font()
-    f.setPointSizeF(f.pointSizeF() * 1.6)
-    f.setBold(True)
-    lbl.setFont(f)
+    lbl.setProperty("role", "h1")
     return lbl
 
 
@@ -171,21 +175,27 @@ def page_header(parent: QWidget, title: str, help_text: str) -> QHBoxLayout:
 def primary_button(text: str) -> QPushButton:
     btn = QPushButton(text)
     btn.setDefault(True)
-    btn.setMinimumHeight(36)
-    f = btn.font()
-    f.setBold(True)
-    btn.setFont(f)
+    btn.setProperty("kind", "primary")
+    btn.setCursor(Qt.PointingHandCursor)
     return btn
+
+
+def wizard_steps() -> list[str]:
+    return [tr("Séances"), tr("Films"), tr("Vérification"), tr("Enregistrement")]
 
 
 class Page(QWidget):
     """Écran de l'assistant, avec en-tête et aide."""
 
-    def __init__(self, title: str, help_text: str):
+    def __init__(self, title: str, help_text: str, step: int | None = None):
         super().__init__()
         self.layout_ = QVBoxLayout(self)
-        self.layout_.setContentsMargins(24, 18, 24, 18)
+        self.layout_.setContentsMargins(28, 20, 28, 20)
         self.layout_.setSpacing(12)
+        if step is not None:  # étape du parcours « préparer la semaine »
+            from .widgets import Stepper
+
+            self.layout_.addWidget(Stepper(wizard_steps(), step))
         self.layout_.addLayout(page_header(self, title, help_text))
 
     def on_enter(self) -> None:  # appelé à l'affichage

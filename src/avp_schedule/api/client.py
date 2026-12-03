@@ -42,9 +42,10 @@ class ApiError(Exception):
     """Erreur avec un message destiné à l'utilisateur final."""
 
     def __init__(self, message: str, *, detail: str = "", retryable: bool = True,
-                 status: int | None = None):
+                 status: int | None = None, kind: str | None = None):
         super().__init__(message)
         self.message = message
+        self.kind = kind  # « network » (certificat, proxy) ou « key » (clé refusée), pour l'accueil
         self.detail = detail
         self.retryable = retryable
         self.status = status
@@ -159,7 +160,8 @@ class ApiCinemaClient:
             ) from e
         except httpx.TransportError as e:
             if net.is_certificate_error(e):
-                raise ApiError(tr(net.CERTIFICATE_MESSAGE), detail=repr(e), retryable=False) from e
+                raise ApiError(tr(net.CERTIFICATE_MESSAGE), detail=repr(e), retryable=False,
+                               kind="network") from e
             raise ApiError(
                 tr("Pas de connexion Internet. Vérifiez le Wi-Fi ou le câble réseau, puis réessayez."),
                 detail=repr(e),
@@ -167,7 +169,7 @@ class ApiCinemaClient:
         self._read_quota(resp)
         if resp.status_code >= 400 and net.is_proxy_block_page(resp):
             raise ApiError(net.proxy_block_message(resp), detail=resp.text[:800], retryable=False,
-                           status=resp.status_code)
+                           status=resp.status_code, kind="network")
         if resp.status_code == 403 and "plan_required" in resp.text:
             raise ApiError(
                 tr("Cette fonction demande un forfait supérieur du service des séances."),
@@ -179,6 +181,7 @@ class ApiCinemaClient:
                 detail=resp.text[:500],
                 retryable=False,
                 status=resp.status_code,
+                kind="key",
             )
         if resp.status_code == 429:
             raise ApiError(
