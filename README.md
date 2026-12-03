@@ -165,8 +165,10 @@ Le workflow GitHub Actions `.github/workflows/build.yml` :
 
 L'icône est générée par `scripts/make_icon.py`.
 
-**Version et mises à jour** : la version est `avp_schedule.__version__` (à garder égale à
-`pyproject.toml`), et la release correspondante porte le tag `vX.Y.Z`. Au démarrage,
+**Version et mises à jour** : sur un tag `vX.Y.Z`, le workflow écrit `X.Y.Z` dans
+`avp_schedule.__version__` et `pyproject.toml` (`packaging/set_version.py`) avant de construire. La
+version affichée par l'application est donc toujours celle de la release. Les fichiers sont
+attachés à la release avec `gh release upload`. Au démarrage,
 `updates.check_for_update` interroge `releases/latest` sur GitHub : une requête anonyme, sans
 donnée utilisateur, qui échoue en silence. L'application propose alors le fichier de la plateforme.
 `AVP_SCHEDULE_NO_UPDATE_CHECK=1` la désactive (positionnée dans les tests).

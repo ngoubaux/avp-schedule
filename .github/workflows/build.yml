@@ -39,7 +39,14 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+      - name: Numéro de version (celui du tag de la release)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: python packaging/set_version.py "${GITHUB_REF_NAME#v}"
       - run: pip install -e ".[dev]"
+      - name: Version embarquée
+        shell: bash
+        run: python -c "import avp_schedule; print('AVP Schedule', avp_schedule.__version__)"
       - run: python packaging/build.py
       - name: Vérification du démarrage
         shell: bash
@@ -63,8 +70,14 @@ jobs:
           if-no-files-found: ignore
       - name: Publication
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            AVP-Schedule-Windows.zip
-            AVP-Schedule-macOS.dmg
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files=$(ls AVP-Schedule-Windows.zip AVP-Schedule-macOS.dmg 2>/dev/null)
+          # La release est en général créée à la main ; sinon, on la crée.
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+                 --title "AVP Schedule ${GITHUB_REF_NAME#v}" --notes "Voir le guide d'utilisation." \
+            || true
+          gh release upload "$GITHUB_REF_NAME" $files --repo "$GITHUB_REPOSITORY" --clobber

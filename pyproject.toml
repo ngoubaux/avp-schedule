@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "avp-schedule"
-version = "0.2.1"
+version = "0.3.1"
 description = "Préparation hebdomadaire du planning du mur d'images (AVP) des salles Dolby Cinema"
 requires-python = ">=3.12"
 dependencies = [
