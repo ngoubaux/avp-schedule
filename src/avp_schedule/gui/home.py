@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QTextBrowser,
     QVBoxLayout,
     QWidget,
 )
@@ -165,6 +166,9 @@ class HomePage(QWidget):
         self.update_dl = button(tr("Télécharger"), "primary", "download")
         self.update_dl.clicked.connect(self._download_update)
         ub.addWidget(self.update_dl)
+        self.update_notes_btn = button(tr("Nouveautés…"))
+        self.update_notes_btn.clicked.connect(self.show_update_notes)
+        ub.addWidget(self.update_notes_btn)
         later = button(tr("Plus tard"))
         later.clicked.connect(lambda: self.update_banner.hide())
         ub.addWidget(later)
@@ -578,7 +582,24 @@ class HomePage(QWidget):
             "<b>Une nouvelle version d'AVP Schedule est disponible : {version}</b> (vous avez la {__version__}). "
             "Téléchargez-la, fermez l'application, puis remplacez l'ancienne par la nouvelle : vos réglages sont "
             "conservés.", version=info.version, __version__=__version__))
+        self.update_notes_btn.setVisible(bool(info.notes.strip()))
         self.update_banner.show()
+        # Les nouveautés s'ouvrent d'elles-mêmes une fois par version, puis par « Nouveautés… ».
+        cfg = self.state.config
+        if info.notes.strip() and cfg.announced_version != info.version:
+            cfg.announced_version = info.version
+            cfg.save()
+            self.show_update_notes()
+
+    def show_update_notes(self) -> None:
+        if not self._update:
+            return
+        dlg = UpdateDialog(self, self._update)
+        choice = dlg.exec()
+        if choice == UpdateDialog.DOWNLOAD:
+            self._download_update()
+        elif choice == UpdateDialog.SKIP:
+            self._skip_update()
 
     def _download_update(self) -> None:
         if self._update:
@@ -593,5 +614,52 @@ class HomePage(QWidget):
         self.update_banner.hide()
 
 
-__all__ = ["HomePage"]
+class UpdateDialog(QDialog):
+    """Nouvelle version : le descriptif de la release, et les mêmes choix que le bandeau."""
+
+    LATER, DOWNLOAD, SKIP = 0, 1, 2
+
+    def __init__(self, parent, info):
+        super().__init__(parent)
+        self.setWindowTitle(tr("Nouvelle version {version}", version=info.version))
+        self.resize(640, 560)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(22, 18, 22, 18)
+        lay.setSpacing(10)
+        lay.addWidget(label(tr("AVP Schedule {version} est disponible", version=info.version), "h2"))
+        lay.addWidget(label(tr("Vous avez la version {current}. Voici ce qui change :", current=__version__),
+                            "muted", wrap=True))
+        self.notes = QTextBrowser()
+        self.notes.setOpenExternalLinks(True)
+        self.notes.setMarkdown(_release_markdown(info))
+        lay.addWidget(self.notes, 1)
+        lay.addWidget(label(tr("Téléchargez-la, fermez l'application, puis remplacez l'ancienne par la nouvelle : "
+                               "vos réglages, votre clé d'API et vos films sont conservés."), "faint", wrap=True))
+        row = QHBoxLayout()
+        skip = button(tr("Ignorer cette version"), "link")
+        skip.clicked.connect(lambda: self.done(self.SKIP))
+        row.addWidget(skip)
+        row.addStretch(1)
+        later = button(tr("Plus tard"))
+        later.clicked.connect(lambda: self.done(self.LATER))
+        row.addWidget(later)
+        dl = button(tr("Télécharger"), "primary", "download")
+        dl.setDefault(True)
+        dl.clicked.connect(lambda: self.done(self.DOWNLOAD))
+        row.addWidget(dl)
+        lay.addLayout(row)
+
+
+def _release_markdown(info) -> str:
+    """Descriptif de la release ; les liens relatifs (GUIDE.md) pointent vers GitHub."""
+    import re
+
+    base = info.page_url.split("/releases/")[0] if "/releases/" in info.page_url else ""
+    text = info.notes.replace("\r\n", "\n")
+    if base:
+        text = re.sub(r"\]\((?!https?:|#|mailto:)([^)]+)\)", lambda m: f"]({base}/blob/main/{m.group(1)})", text)
+    return text
+
+
+__all__ = ["HomePage", "UpdateDialog"]
 _ = timedelta

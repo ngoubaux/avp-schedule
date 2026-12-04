@@ -756,3 +756,15 @@ EN.update({
     "{n} fiche(s) de film trouvée(s)": "{n} film detail(s) found",
     "Fiche introuvable d'après ce titre.": "No details found for this title.",
 })
+
+# Nouveautés d'une nouvelle version
+EN.update({
+    "Nouveautés…": "What's new…",
+    "Nouvelle version {version}": "New version {version}",
+    "AVP Schedule {version} est disponible": "AVP Schedule {version} is available",
+    "Vous avez la version {current}. Voici ce qui change :": "You have version {current}. Here is what's new:",
+    "Téléchargez-la, fermez l'application, puis remplacez l'ancienne par la nouvelle : vos réglages, votre "
+    "clé d'API et vos films sont conservés.":
+        "Download it, close the application, then replace the old one with the new one: your settings, API key "
+        "and films are kept.",
+})

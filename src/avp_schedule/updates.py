@@ -17,6 +17,7 @@ from . import __version__, net
 
 REPO = "ngoubaux/avp-schedule"
 LATEST_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
+RELEASES_URL = f"https://api.github.com/repos/{REPO}/releases?per_page=20"
 RELEASES_PAGE = f"https://github.com/{REPO}/releases/latest"
 ENV_DISABLE = "AVP_SCHEDULE_NO_UPDATE_CHECK"
 
@@ -50,6 +51,23 @@ def _asset_for_platform(assets: list[dict], platform: str = sys.platform) -> str
     return None
 
 
+def _skipped_notes(http: httpx.Client, latest: str, current: str) -> list[str]:
+    """Nouveautés des versions intermédiaires (entre la version installée et la dernière),
+    de la plus récente à la plus ancienne : au mieux, une liste vide si GitHub ne répond pas."""
+    try:
+        resp = http.get(RELEASES_URL)
+        rows = resp.json() if resp.status_code == 200 else []
+    except (httpx.HTTPError, ValueError):
+        return []
+    if not isinstance(rows, list):
+        return []
+    found = [r for r in rows if isinstance(r, dict) and not r.get("draft") and not r.get("prerelease")
+             and is_newer(r.get("tag_name") or "", current)
+             and parse_version(r.get("tag_name") or "") < parse_version(latest)]
+    found.sort(key=lambda r: parse_version(r.get("tag_name") or ""), reverse=True)
+    return [(r.get("body") or "").strip() or f"## {r.get('tag_name')}" for r in found]
+
+
 def check_for_update(
     current: str = __version__,
     *,
@@ -65,20 +83,21 @@ def check_for_update(
                           headers={"Accept": "application/vnd.github+json",
                                    "User-Agent": f"AVP-Schedule/{current}"}) as http:
             resp = http.get(LATEST_URL)
-        if resp.status_code != 200:
-            return None
-        data = resp.json()
-    except (httpx.HTTPError, ValueError):
-        return None
-    if data.get("draft") or data.get("prerelease"):
-        return None
-    tag = data.get("tag_name") or ""
-    if not is_newer(tag, current):
+            if resp.status_code != 200:
+                return None
+            data = resp.json()
+            if data.get("draft") or data.get("prerelease"):
+                return None
+            tag = data.get("tag_name") or ""
+            if not is_newer(tag, current):
+                return None
+            skipped = _skipped_notes(http, tag, current)
+    except (httpx.HTTPError, ValueError, AttributeError):
         return None
     page = data.get("html_url") or RELEASES_PAGE
     return UpdateInfo(
         version=".".join(str(x) for x in parse_version(tag)),
         page_url=page,
         download_url=_asset_for_platform(data.get("assets") or [], platform) or page,
-        notes=(data.get("body") or "")[:2000],
+        notes="\n\n---\n\n".join(n for n in [(data.get("body") or "").strip(), *skipped] if n)[:12000],
     )

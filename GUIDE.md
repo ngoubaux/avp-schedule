@@ -64,6 +64,11 @@ ligne. Rien n'est coupé à droite ; faites défiler vers le bas si besoin.
 Au démarrage, l'application vérifie s'il existe une nouvelle version. Si oui, un **bandeau bleu**
 apparaît en haut de l'accueil : « Une nouvelle version d'AVP Schedule est disponible ».
 
+La première fois, une fenêtre **Nouvelle version** s'ouvre aussi avec **ce qui change** : le
+descriptif de la nouvelle version et, si vous en avez sauté plusieurs, celui de chaque version
+manquée, de la plus récente à la plus ancienne. Elle propose les mêmes choix que le bandeau.
+Pour la relire plus tard, cliquez sur **Nouveautés…** dans le bandeau.
+
 1. Cliquez sur **Télécharger** : le bon fichier pour votre ordinateur est téléchargé, et la page
    des nouveautés s'ouvre.
 2. **Fermez AVP Schedule.**

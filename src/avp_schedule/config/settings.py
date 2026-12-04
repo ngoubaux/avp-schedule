@@ -209,6 +209,7 @@ class AppConfig(BaseModel):
     last_page: str = "home"  # écran rouvert au démarrage
     check_updates: bool = True  # vérifier au démarrage s'il existe une nouvelle version
     skipped_version: str | None = None  # version que l'utilisateur a choisi d'ignorer
+    announced_version: str | None = None  # dernière version dont les nouveautés ont été montrées
     first_run_done: bool = False
 
     # -- liens des cinémas --

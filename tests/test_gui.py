@@ -275,3 +275,28 @@ def test_videos_tab_refreshes_lists_and_propagates_renames(qtbot, window):
 
     dlg.accept()
     assert window.state.catalog.films["tmdb:9"].content == "Thriller"
+
+
+def test_update_dialog_shows_release_notes_once(qtbot, window, monkeypatch):
+    from avp_schedule.gui import home
+    from avp_schedule.updates import UpdateInfo
+
+    shown = []
+
+    def fake_exec(self):
+        shown.append(self.notes.toPlainText())
+        return home.UpdateDialog.LATER
+
+    monkeypatch.setattr(home.UpdateDialog, "exec", fake_exec)
+    info = UpdateInfo("9.9.0", "https://github.com/o/r/releases/tag/v9.9.0", "https://x/dl.zip",
+                      notes="## AVP Schedule 9.9.0\n\n- **Écran Cinémas** corrigé\n\nVoir [le guide](GUIDE.md).")
+    w = window
+    w.home.show_update(info)
+    assert w.home.update_banner.isVisibleTo(w.home)
+    assert len(shown) == 1 and "Écran Cinémas corrigé" in shown[0]
+    assert w.state.config.announced_version == "9.9.0"
+    w.home.show_update(info)  # relancement : bandeau seulement
+    assert len(shown) == 1
+    w.home.update_notes_btn.click()
+    assert len(shown) == 2
+    assert "](https://github.com/o/r/blob/main/GUIDE.md)" in home._release_markdown(info)

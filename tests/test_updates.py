@@ -69,3 +69,15 @@ def test_home_banner_and_skip(qtbot):
     assert state.config.skipped_version == "9.9.9"
     win.home.show_update(info)  # version ignorée : plus de bandeau
     assert not win.home.update_banner.isVisible()
+
+
+def test_notes_include_skipped_versions():
+    rel = {"v0.4.1": "## 0.4.1\nFix", "v0.4.0": "## 0.4.0\nBig", "v0.3.1": "## 0.3.1\nOld"}
+
+    def handler(req):
+        if req.url.path.endswith("/latest"):
+            return httpx.Response(200, json={**_release("v0.4.1"), "body": rel["v0.4.1"]})
+        return httpx.Response(200, json=[{**_release(t), "body": b} for t, b in rel.items()])
+
+    info = updates.check_for_update("0.3.1", transport=httpx.MockTransport(handler))
+    assert info.notes.index("0.4.1") < info.notes.index("Big") and "Old" not in info.notes
