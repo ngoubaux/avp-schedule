@@ -18,6 +18,7 @@ def isolated_home(tmp_path, monkeypatch):
     monkeypatch.setenv("AVP_SCHEDULE_HOME", str(tmp_path / "home"))
     monkeypatch.delenv("AVP_API_CINEMA_KEY", raising=False)
     monkeypatch.setenv("AVP_SCHEDULE_NO_UPDATE_CHECK", "1")  # aucun appel réseau en test
+    monkeypatch.setenv("AVP_SCHEDULE_NO_SYSTEM_NAME", "1")  # accueil identique sur tous les postes
 
 
 @pytest.fixture

@@ -915,8 +915,9 @@ class SettingsDialog(QDialog):
             self.language.addItem(label, code)
         self.language.setCurrentIndex(max(0, self.language.findData(self.cfg.language)))
         f.addRow(tr("Langue de l'interface :"), self.language)
-        self.user_name = QLineEdit(self.cfg.user_name)
+        self.user_name = QLineEdit(self.cfg.display_name())
         self.user_name.setPlaceholderText(tr("facultatif : pour « Bonjour Marie » à l'accueil"))
+        self.user_name.setToolTip(tr("Repris du compte de l'ordinateur. Corrigez-le, ou effacez-le pour un simple « Bonjour »."))
         f.addRow(tr("Votre prénom :"), self.user_name)
         self.theme = QComboBox()
         for code, label in (("system", tr("Comme le système")), ("light", tr("Clair")), ("dark", tr("Sombre"))):
@@ -1053,7 +1054,9 @@ class SettingsDialog(QDialog):
         self.cfg.all_day_enabled = self.all_day.isChecked()
         self.cfg.check_updates = self.check_updates.isChecked()
         self.cfg.language = self.language.currentData()
-        self.cfg.user_name = self.user_name.text().strip()
+        typed = self.user_name.text().strip()
+        if self.cfg.user_name is not None or typed != self.cfg.display_name():
+            self.cfg.user_name = typed  # choix explicite (y compris effacé : plus de prénom)
         self.cfg.theme = self.theme.currentData()
         self.cfg.font_scale = self.font_scale.currentData()
         self.cfg.first_run_done = True

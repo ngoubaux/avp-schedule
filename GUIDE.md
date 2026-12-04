@@ -423,7 +423,10 @@ Dans **Paramètres → Général** :
 - **Apparence** : **Comme le système** (par défaut : l'application passe en sombre quand
   l'ordinateur est en mode sombre), **Clair** ou **Sombre**.
 - **Taille du texte** : Petit, Normal, Grand ou Très grand.
-- **Votre prénom** : facultatif, pour être accueilli par « Bonjour Marie ».
+- **Votre prénom** : l'accueil dit « Bonjour Marie » avec le prénom du **compte de
+  l'ordinateur** (nom complet du compte Windows, macOS ou Linux). Si le compte n'a pas de nom
+  complet, l'accueil dit simplement « Bonjour ». Corrigez le prénom ici s'il est mal deviné,
+  ou effacez-le pour ne plus l'afficher. Il reste sur l'ordinateur et n'est envoyé nulle part.
 
 ## Langue : français ou anglais
 

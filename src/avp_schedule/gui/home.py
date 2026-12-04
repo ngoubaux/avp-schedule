@@ -195,7 +195,7 @@ class HomePage(QWidget):
     # ------------------------------------------------------------------ données
     def refresh(self) -> None:
         cfg = self.state.config
-        name = cfg.user_name.strip()
+        name = cfg.display_name()
         self.hello.setText(tr("Bonjour {name}", name=name) if name else tr("Bonjour"))
         self._fill_pills()
         wb = self.state.workbook

@@ -677,3 +677,5 @@ EN.update({
     "Très grand": "Extra large",
 })
 EN["PDF créé : {name}"] = "PDF created: {name}"
+EN["Repris du compte de l'ordinateur. Corrigez-le, ou effacez-le pour un simple « Bonjour »."] = (
+    "Taken from the computer account. Correct it, or clear it for a plain “Hello”.")

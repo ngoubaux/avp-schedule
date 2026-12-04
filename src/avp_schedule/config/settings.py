@@ -175,7 +175,15 @@ class AppConfig(BaseModel):
     language: str | None = None  # langue de l'interface : « fr », « en », ou None (celle du système)
     theme: str = "system"  # « system », « light » ou « dark »
     font_scale: float = 1.0  # taille du texte (1.0, 1.15, 1.3)
-    user_name: str = ""  # prénom affiché à l'accueil (facultatif)
+    # Prénom affiché à l'accueil. None : celui du compte de l'ordinateur ; "" : aucun.
+    user_name: str | None = None
+
+    def display_name(self) -> str:
+        if self.user_name is not None:
+            return self.user_name.strip()
+        from ..userinfo import system_first_name
+
+        return system_first_name() or ""
     last_page: str = "home"  # écran rouvert au démarrage
     check_updates: bool = True  # vérifier au démarrage s'il existe une nouvelle version
     skipped_version: str | None = None  # version que l'utilisateur a choisi d'ignorer
