@@ -7,6 +7,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
+    QComboBox,
     QGridLayout,
     QHBoxLayout,
     QLineEdit,
@@ -18,7 +19,8 @@ from PySide6.QtWidgets import (
 )
 
 from ..api.client import get_api_key
-from ..config.settings import AUTO, COUNTRIES, MANUAL, CinemaConfig
+from ..config.settings import AUTO, MANUAL, CinemaConfig
+from ..domain import countries
 from ..domain.week import country_week_start, weekday_name
 from ..i18n import tr
 from .home import clear
@@ -26,10 +28,12 @@ from .links import edit_cinema_link
 from .widgets import Card, EmptyState, badge, button, label, toast
 
 
-def cinema_status(c: CinemaConfig) -> tuple[str, str]:
-    """(texte, niveau) de la pastille d'un cinéma."""
+def cinema_status(c: CinemaConfig, covered: bool = True) -> tuple[str, str]:
+    """(texte, niveau) de la pastille d'un cinéma (``covered`` : pays couvert par le service)."""
     if not c.has_wall:
         return tr("Sans mur d'images"), "neutral"
+    if not covered and not c.api_id:
+        return tr("Saisie manuelle"), "todo"  # pays non couvert : rien d'autre possible
     if c.mode == MANUAL:
         return tr("Saisie manuelle"), "todo"
     if not c.api_id:
@@ -39,8 +43,10 @@ def cinema_status(c: CinemaConfig) -> tuple[str, str]:
     return tr("Automatique"), "ok"
 
 
-def needs_attention(c: CinemaConfig) -> bool:
-    return c.has_wall and c.mode == AUTO and (not c.api_id or bool(c.room_warning))
+def needs_attention(c: CinemaConfig, covered: bool = True) -> bool:
+    if not c.has_wall or c.mode != AUTO:
+        return False
+    return (not c.api_id and covered) or bool(c.room_warning)
 
 
 class CinemasPage(QWidget):
@@ -84,6 +90,9 @@ class CinemasPage(QWidget):
             bar.addWidget(b)
         self.filter_buttons["all"].setChecked(True)
         bar.addStretch(1)
+        self.country_filter = QComboBox()
+        self.country_filter.currentIndexChanged.connect(lambda _i: self._fill())
+        bar.addWidget(self.country_filter)
         self.search = QLineEdit()
         self.search.setPlaceholderText(tr("Rechercher un cinéma…"))
         self.search.setClearButtonEnabled(True)
@@ -98,7 +107,7 @@ class CinemasPage(QWidget):
         body = QWidget()
         scroll.setWidget(body)
         self.body = QVBoxLayout(body)
-        self.body.setContentsMargins(0, 0, 0, 0)
+        self.body.setContentsMargins(0, 0, 14, 0)
         self.grid = QGridLayout()
         self.grid.setSpacing(12)
         self.body.addLayout(self.grid)
@@ -109,7 +118,11 @@ class CinemasPage(QWidget):
         self.refresh()
 
     def attention_count(self) -> int:
-        return sum(needs_attention(c) for c in self.state.region.cinemas)
+        reg = self.state.region
+        return sum(needs_attention(c, self._covered(c)) for c in reg.cinemas)
+
+    def _covered(self, c: CinemaConfig) -> bool:
+        return countries.is_covered(self.state.region.country_of(c))
 
     def refresh(self) -> None:
         reg = self.state.region
@@ -125,6 +138,17 @@ class CinemasPage(QWidget):
                  "manual": tr("Saisie manuelle")}
         for k, b in self.filter_buttons.items():
             b.setText(f"{names[k]}  {counts[k]}")
+        # Pays présents dans la région (un classeur peut en regrouper plusieurs).
+        current = self.country_filter.currentData()
+        self.country_filter.blockSignals(True)
+        self.country_filter.clear()
+        self.country_filter.addItem(tr("Tous les pays"), None)
+        for k in reg.countries():
+            n = sum(reg.country_of(c) == k for c in reg.cinemas)
+            self.country_filter.addItem(f"{countries.name(k)}  {n}", k)
+        self.country_filter.setCurrentIndex(max(0, self.country_filter.findData(current)))
+        self.country_filter.setVisible(len(reg.countries()) > 1)
+        self.country_filter.blockSignals(False)
         self._fill()
 
     def _set_filter(self, key: str) -> None:
@@ -137,7 +161,10 @@ class CinemasPage(QWidget):
         for c in self.state.region.cinemas:
             if q and q not in c.name.lower() and q not in (c.api_label or "").lower():
                 continue
-            if self.filter == "todo" and not needs_attention(c):
+            if self.filter == "todo" and not needs_attention(c, self._covered(c)):
+                continue
+            wanted = self.country_filter.currentData()
+            if wanted and self.state.region.country_of(c) != wanted:
                 continue
             if self.filter == "auto" and not c.is_auto:
                 continue
@@ -166,8 +193,26 @@ class CinemasPage(QWidget):
             return
         cols = self._columns()
         self._cols = cols
-        for i, c in enumerate(cinemas):
-            self.grid.addWidget(self._card(c), i // cols, i % cols)
+        reg = self.state.region
+        shown = {id(c) for c in cinemas}
+        row = 0
+        for sec in reg.sections:
+            group = [c for c in sec.cinemas if id(c) in shown]
+            if not group:
+                continue
+            if len(reg.sections) > 1 or len(reg.countries()) > 1:
+                found = []
+                for c in sec.cinemas:
+                    k = reg.country_of(c)
+                    if k not in found:
+                        found.append(k)
+                head = label(f"{sec.name}  ·  {countries.names(found, 6)}", "h3")
+                head.setContentsMargins(2, 10 if row else 0, 0, 0)
+                self.grid.addWidget(head, row, 0, 1, cols)
+                row += 1
+            for i, c in enumerate(group):
+                self.grid.addWidget(self._card(c), row + i // cols, i % cols)
+            row += (len(group) + cols - 1) // cols
         for col in range(3):
             self.grid.setColumnStretch(col, 1 if col < cols else 0)
 
@@ -186,13 +231,14 @@ class CinemasPage(QWidget):
         name = label(c.name, "h3", wrap=True)
         name.setMinimumWidth(120)
         top.addWidget(name, 1)
-        text, kind = cinema_status(c)
+        covered = self._covered(c)
+        text, kind = cinema_status(c, covered)
         top.addWidget(badge(text, kind), 0, Qt.AlignTop | Qt.AlignRight)
         card.lay.addLayout(top)
-        if c.api_label:
-            card.lay.addWidget(label(c.api_label, "muted", wrap=True))
-        elif c.country:
-            card.lay.addWidget(label(tr(COUNTRIES.get(c.country, c.country)), "muted"))
+        reg = self.state.region
+        country = reg.country_of(c)
+        where = countries.name(country) + ("" if covered else tr(" · non couvert par le service des séances"))
+        card.lay.addWidget(label(f"{c.api_label} · {where}" if c.api_label else where, "muted", wrap=True))
 
         if c.has_wall and c.mode == AUTO and c.api_id:
             if c.dolby_rooms:
@@ -202,8 +248,7 @@ class CinemasPage(QWidget):
             else:
                 rooms = tr("Toutes les séances au format Dolby")
             card.lay.addWidget(label(rooms, "faint", wrap=True))
-        reg = self.state.region
-        start = country_week_start(c.country or reg.country, reg.week_start_day)
+        start = country_week_start(country, reg.week_start_day)
         if c.has_wall and start != reg.week_start_day:
             card.lay.addWidget(label(tr("Semaine de cinéma : à partir du {weekday} (feuille : {sheet})",
                                         weekday=weekday_name(start),
@@ -217,7 +262,7 @@ class CinemasPage(QWidget):
         actions = QHBoxLayout()
         actions.setSpacing(4)
         if c.has_wall:
-            if c.mode == AUTO and not c.api_id:
+            if c.mode == AUTO and not c.api_id and covered:
                 b = button(tr("Relier…"), "link", "link")
                 b.clicked.connect(lambda _c=False, cc=c: self._link(cc))
                 actions.addWidget(b)
@@ -242,7 +287,12 @@ class CinemasPage(QWidget):
         wall.toggled.connect(lambda on, cc=c: self._set(cc, has_wall=on))
         foot.addWidget(wall)
         foot.addStretch(1)
-        if c.has_wall:
+        from .settings_dialog import country_combo
+
+        pick = country_combo(reg, c, on_change=lambda: self._saved())
+        pick.setMaximumWidth(210)
+        foot.addWidget(pick)
+        if c.has_wall and (covered or c.api_id):
             if c.mode == AUTO:
                 m = button(tr("Passer en saisie manuelle"), "link")
                 m.clicked.connect(lambda _c=False, cc=c: self._set(cc, mode=MANUAL))
@@ -284,7 +334,9 @@ class CinemasPage(QWidget):
         query = c.name.split("(")[0].split(",")[0].replace("NEW:", "")
         for word in ("Pathé", "Pathe", "Europacorp", "Cinema", "Cinéma", "AMC"):
             query = query.replace(word, "")
-        country = c.country if c.country in COUNTRIES else self.state.region.country
+        country = self.state.region.country_of(c)
+        if not countries.is_covered(country):
+            country = self.state.region.country
         dlg = CinemaSearchDialog(self, self.state, query.strip() or c.name, country)
         if dlg.exec() and dlg.result:
             c.api_id, c.api_label = dlg.result.id, dlg.result.label

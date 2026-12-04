@@ -107,6 +107,7 @@ class SectionConfig(BaseModel):
     """Un bloc de la feuille, sous un titre (ex. « France », « EMEA », « USA »)."""
 
     name: str
+    country: str | None = None  # pays des cinémas de la section, s'ils sont tous du même pays
     cinemas: list[CinemaConfig] = Field(default_factory=list)
 
 
@@ -114,7 +115,9 @@ class RegionConfig(BaseModel):
     """Une région = un classeur Excel, ses sections et leurs cinémas, repris chaque semaine."""
 
     name: str
-    country: str = "FR"  # pays proposé par défaut pour chercher un cinéma
+    # Pays par défaut (recherche d'un cinéma). Une région peut regrouper plusieurs pays : chaque
+    # section, et chaque cinéma, peut avoir le sien (voir ``country_of``).
+    country: str = "FR"
     workbook: str | None = None  # chemin du classeur de la région
     sections: list[SectionConfig] = Field(default_factory=list)
     lead_minutes: int | None = None  # surcharge de l'avance par défaut
@@ -145,6 +148,24 @@ class RegionConfig(BaseModel):
         """Remplace la liste par une section unique (usage simple, une seule section)."""
         self.ensure_section(self.sections[0].name if self.sections else None).cinemas = list(value)
         del self.sections[1:]
+
+    def country_of(self, cinema: CinemaConfig) -> str:
+        """Pays d'un cinéma : le sien, sinon déduit de son site ou de son nom, sinon celui de
+        sa section, sinon celui de la région."""
+        from ..domain import countries
+
+        if cinema.country:
+            return cinema.country
+        sec = self.section_of(cinema)
+        return countries.guess(cinema.name, cinema.url) or (sec.country if sec else None) or self.country
+
+    def countries(self) -> list[str]:
+        """Pays des cinémas de la région, du plus représenté au moins représenté."""
+        seen: dict[str, int] = {}
+        for c in self.cinemas:
+            k = self.country_of(c)
+            seen[k] = seen.get(k, 0) + 1
+        return sorted(seen, key=lambda k: -seen[k])
 
     def section_of(self, cinema: CinemaConfig) -> SectionConfig | None:
         return next((s for s in self.sections if any(c is cinema for c in s.cinemas)), None)

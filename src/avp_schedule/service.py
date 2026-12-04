@@ -15,6 +15,7 @@ from collections import Counter
 
 from .api.client import ApiCinemaClient, ApiError, ApiShowtime, DolbyTarget, film_key, normalize_room
 from .config.settings import MANUAL, AppConfig, CinemaConfig, FilmCatalog, FilmEntry, RegionConfig
+from .domain import countries
 from .domain.content import suggest_content, title_key
 from .domain.models import CinemaPlan, FilmInfo, ManualRow, Showtime, WeekPlan
 from .domain.segments import plan_cinema_rows
@@ -75,10 +76,19 @@ def import_cinemas(wb_path: Path, region: RegionConfig, contents: list[str] | No
         if existing is not None:
             existing.url = existing.url or url
             continue
-        region.ensure_section(c.section or None).cinemas.append(
-            CinemaConfig(name=c.name, has_wall=c.has_wall, url=url, mode=MANUAL)
-        )
+        sec = region.ensure_section(c.section or None)
+        sec.cinemas.append(CinemaConfig(name=c.name, has_wall=c.has_wall, url=url, mode=MANUAL,
+                                        country=countries.guess(c.name, url)))
         added += 1
+    # Plusieurs pays possibles dans un même classeur : pays de chaque section (« USA »…), et
+    # pays probable de chaque cinéma (site en .nl, .co.uk…) que l'on peut corriger ensuite.
+    for sec in region.sections:
+        sec.country = sec.country or countries.section_country(sec.name)
+        for cc in sec.cinemas:
+            cc.country = cc.country or countries.guess(cc.name, cc.url) or sec.country
+    found = region.countries()
+    if found and region.country not in found:
+        region.country = next((k for k in found if countries.is_covered(k)), found[0])
     return added
 
 
@@ -229,7 +239,7 @@ def _check_country_week(cc: CinemaConfig, cp: CinemaPlan, plan: WeekPlan, config
     américain dont la semaine commence le vendredi) : si le cinéma n'a encore publié aucune séance
     à partir du début de sa nouvelle semaine, on le signale au lieu de laisser des jours vides.
     """
-    start_day = country_week_start(cc.country or region.country, region.week_start_day)
+    start_day = country_week_start(region.country_of(cc), region.week_start_day)
     brk = country_week_break(plan.week_start, start_day)
     if brk is None or not cp.showtimes:
         return

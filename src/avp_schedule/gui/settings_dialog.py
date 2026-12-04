@@ -45,6 +45,7 @@ from ..config.settings import (
     export_bundle,
     import_bundle,
 )
+from ..domain import countries
 from .common import run_task, show_error
 from .links import edit_cinema_link
 from .state import AppState
@@ -52,6 +53,26 @@ from ..i18n import LANGUAGES, tr
 
 
 DAYS_FR = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"]
+
+
+def country_combo(region, cinema: CinemaConfig, on_change=None) -> QComboBox:
+    """Liste des pays pour un cinéma (le pays deviné est présélectionné)."""
+    combo = QComboBox()
+    for code in countries.sorted_codes():
+        combo.addItem(countries.name(code), code)
+        if not countries.is_covered(code):
+            combo.setItemData(combo.count() - 1, tr("Pays non couvert par le service des séances : saisie manuelle"),
+                              Qt.ToolTipRole)
+    combo.setCurrentIndex(max(0, combo.findData(region.country_of(cinema))))
+    combo.setToolTip(tr("Pays du cinéma : recherche dans le service des séances et jour de début de sa semaine de cinéma"))
+
+    def changed(_i):
+        cinema.country = combo.currentData()
+        if on_change:
+            on_change()
+
+    combo.currentIndexChanged.connect(changed)
+    return combo
 
 
 class RoomDialog(QDialog):
@@ -321,12 +342,13 @@ class SettingsDialog(QDialog):
     def _regions_tab(self) -> QWidget:
         w = QWidget()
         lay = QVBoxLayout(w)
-        expl = QLabel(tr("Une région = un classeur Excel, ses sections (titres de blocs dans la feuille, ex. « EMEA », « USA ») et leurs cinémas. Le pays est proposé par défaut pour chercher un cinéma. Le début de semaine (mercredi, jeudi…) et les sections sont repris du classeur quand vous le choisissez."))
+        expl = QLabel(tr("Une région = un classeur Excel, ses sections (titres de blocs dans la feuille, ex. « EMEA », « USA ») et leurs cinémas, qui peuvent être de plusieurs pays : le pays de chaque cinéma se règle dans l'onglet Cinémas (il est deviné d'après son site). Le pays par défaut sert à chercher un nouveau cinéma. Le début de semaine (mercredi, jeudi…) et les sections sont repris du classeur quand vous le choisissez."))
         expl.setWordWrap(True)
         lay.addWidget(expl)
-        self.reg = QTableWidget(0, 5)
-        self.reg.setHorizontalHeaderLabels([tr("Région"), tr("Pays (recherche)"), tr("Classeur Excel"),
-                                            tr("Début de semaine"), tr("Avance (min)")])
+        self.reg = QTableWidget(0, 6)
+        self.reg.setHorizontalHeaderLabels([tr("Région"), tr("Pays par défaut"), tr("Classeur Excel"),
+                                            tr("Début de semaine"), tr("Avance (min)"), tr("Pays des cinémas")])
+        self.reg.horizontalHeader().setSectionResizeMode(5, QHeaderView.Stretch)
         self.reg.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
         self.reg.setColumnWidth(0, 170)
         self.reg.setColumnWidth(1, 150)
@@ -379,6 +401,12 @@ class SettingsDialog(QDialog):
             spin.setValue(-1 if reg.lead_minutes is None else reg.lead_minutes)
             spin.valueChanged.connect(lambda v, rg=reg: setattr(rg, "lead_minutes", None if v < 0 else v))
             self.reg.setCellWidget(r, 4, spin)
+            found = reg.countries()
+            item = QTableWidgetItem(countries.names(found) if found else "—")
+            item.setToolTip("\n".join(f"{countries.name(k)} : {sum(reg.country_of(c) == k for c in reg.cinemas)}"
+                                       for k in found))
+            item.setFlags(item.flags() & ~Qt.ItemIsEditable)
+            self.reg.setItem(r, 5, item)
         self.reg.blockSignals(False)
 
     def _selected_region(self):
@@ -500,10 +528,11 @@ class SettingsDialog(QDialog):
         expl = QLabel(tr("Cette liste est reprise chaque semaine, dans cet ordre. « Automatique » : horaires calculés avec le service des séances (cinéma relié). « Saisie manuelle » : la ligne est préparée, l'équipe complète les horaires. Décochez « Mur » pour un cinéma « NO AVP ». Double-cliquez sur un site pour modifier son lien (ex. page filtrée sur les séances Dolby)."))
         expl.setWordWrap(True)
         lay.addWidget(expl)
-        self.cin = QTableWidget(0, 7)
+        self.cin = QTableWidget(0, 8)
         self.cin.setHorizontalHeaderLabels([tr("Nom dans le classeur"), tr("Mode"), tr("Service des séances"),
                                             tr("Salle Dolby"), tr("Site web (pour vérifier)"), tr("Mur"),
-                                            tr("Avance (min)")])
+                                            tr("Avance (min)"), tr("Pays")])
+        self.cin.setColumnWidth(7, 170)
         hh = self.cin.horizontalHeader()
         hh.setSectionResizeMode(0, QHeaderView.Stretch)
         hh.setSectionResizeMode(2, QHeaderView.Stretch)
@@ -627,6 +656,7 @@ class SettingsDialog(QDialog):
             spin.setValue(-1 if c.lead_minutes is None else c.lead_minutes)
             spin.valueChanged.connect(lambda v, cc=c: setattr(cc, "lead_minutes", None if v < 0 else v))
             self.cin.setCellWidget(r, 6, spin)
+            self.cin.setCellWidget(r, 7, country_combo(self._region(), c))
         self.cin.blockSignals(False)
 
     def _cinema_edited(self, item: QTableWidgetItem) -> None:
@@ -704,7 +734,11 @@ class SettingsDialog(QDialog):
         query = c.name.split("(")[0].split(",")[0].replace("NEW:", "")
         for word in ("Pathé", "Pathe", "Europacorp", "Cinema", "Cinéma", "AMC"):
             query = query.replace(word, "")
-        country = c.country if c.country in COUNTRIES else self._region().country
+        country = self._region().country_of(c)
+        if not countries.is_covered(country):
+            if QMessageBox.question(self, tr("Relier"), tr("{country} n'est pas couvert par le service des séances : ce cinéma reste en saisie manuelle. Chercher quand même dans un pays couvert ?", country=countries.name(country))) != QMessageBox.Yes:
+                return
+            country = self._region().country
         dlg = CinemaSearchDialog(self, self.state, query.strip() or c.name, country)
         if dlg.exec() and dlg.result:
             c.api_id, c.api_label = dlg.result.id, dlg.result.label

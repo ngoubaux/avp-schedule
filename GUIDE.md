@@ -206,16 +206,17 @@ Chaque **région** a son propre **classeur Excel**. Dans ce classeur, les ciném
 **sections** : les titres de blocs de la feuille, par exemple « France », ou « EMEA » et « USA ».
 La liste des cinémas de chaque section est reprise chaque semaine, dans le même ordre.
 
-- **Changer de région** : en haut de l'accueil, choisissez la région dans la liste **Région**.
+- **Changer de région** : en haut de l'accueil, cliquez sur le nom de la région.
   L'application affiche alors son classeur et ses dernières semaines.
 - **Ajouter une région** :
   1. Ouvrez **Gérer les régions…** (ou **Paramètres → Régions**), puis cliquez sur
      **Ajouter une région…**.
   2. Donnez-lui un nom ; il sera écrit en haut de chaque feuille.
-  3. Choisissez son pays : France, Allemagne, Royaume-Uni, États-Unis ou Australie.
+  3. Choisissez son **pays par défaut**, proposé quand vous cherchez un nouveau cinéma.
   4. Choisissez son classeur. Les sections, les cinémas, leurs sites et le jour de début de
      semaine de sa dernière feuille sont repris automatiquement. Les cinémas sont d'abord en
      saisie manuelle : reliez au service ceux des pays couverts (onglet **Cinémas**).
+- **Plusieurs pays dans un classeur** : voir ci-dessous.
 - **Modifier la liste des cinémas** : **Paramètres → Cinémas**. Choisissez la **région** puis la
   **section** en haut de l'onglet, puis ajoutez, retirez ou réordonnez les cinémas (▲ ▼).
   **Changer de section…** déplace un cinéma, par exemple de « EMEA » vers « USA ».
@@ -223,6 +224,31 @@ La liste des cinémas de chaque section est reprise chaque semaine, dans le mêm
   retirer une section.
 - **Début de semaine** : chaque région a le sien (onglet **Régions**), par exemple mercredi pour
   la France et jeudi pour un autre classeur.
+
+### Plusieurs pays dans un même classeur
+
+Un classeur peut regrouper des cinémas de **plusieurs pays**, dans une ou plusieurs sections. Par
+exemple, « EMEA » contient les Pays-Bas, l'Autriche, l'Allemagne, le Royaume-Uni, les Émirats,
+l'Arabie saoudite et le Koweït, et « USA » les États-Unis. **Chaque cinéma a donc son pays.**
+
+- **Pays deviné automatiquement** : en reprenant le classeur, l'application déduit le pays de
+  chaque cinéma de son **site** (`pathe.nl` → Pays-Bas, `odeon.co.uk` → Royaume-Uni,
+  `amctheatres.com` → États-Unis, `cinescape.com.kw` → Koweït…), sinon de la ville dans son nom
+  (« Reel Dubai Mall » → Émirats), sinon du titre de sa section (« USA »).
+- **Corriger un pays** : écran **Cinémas**, liste en bas de chaque fiche, ou
+  **Paramètres → Cinémas**, colonne **Pays**. Le pays choisi à la main prime toujours.
+- **À quoi sert le pays** :
+  - savoir si le cinéma peut être **calculé automatiquement** : seuls la France, l'Allemagne, le
+    Royaume-Uni, les États-Unis et l'Australie sont couverts par le service des séances. Les
+    autres restent en **saisie manuelle**, et la fiche l'indique (« non couvert par le service ») ;
+  - chercher le cinéma dans le bon pays quand vous le **reliez** au service ;
+  - connaître le **jour de début de sa semaine de cinéma** (voir ci-dessous).
+- **Écran Cinémas** : les fiches sont regroupées par **section**, avec la liste de ses pays ; la
+  liste **Tous les pays** filtre un pays.
+- **Accueil** : la carte de la semaine indique le nombre de pays, et **Tout est prêt ?** signale
+  les cinémas en saisie manuelle d'un **pays couvert** (par exemple les AMC) : ils pourraient être
+  calculés automatiquement. Cliquez sur **Voir**, puis sur **Passer en automatique** sur leur fiche.
+- **Paramètres → Régions** : la colonne **Pays des cinémas** résume les pays de chaque classeur.
 
 ### Semaines de cinéma différentes selon les pays
 
@@ -247,7 +273,7 @@ L'application en tient compte :
   programme en ligne. En général, c'est quelques jours avant le début de sa semaine. La mise à
   jour ne coûte souvent qu'une requête, et les saisies de l'équipe sont conservées.
 
-Le pays d'un cinéma est celui choisi en le reliant au service (sinon celui de la région).
+Le pays d'un cinéma est celui de sa fiche (voir « Plusieurs pays dans un même classeur »).
 - **Avance d'affichage** : une valeur générale (onglet **Général**), modifiable pour une région
   (onglet **Régions**) ou pour un cinéma (onglet **Cinémas**).
 

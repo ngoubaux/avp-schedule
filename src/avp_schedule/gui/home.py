@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 
 from .. import __version__, posters, service
 from ..api.client import get_api_key
+from ..domain import countries
 from ..domain.content import title_key
 from ..domain.dashboard import estimate_requests, next_week, recent_weeks
 from ..domain.week import week_label, week_start_for
@@ -293,8 +294,14 @@ class HomePage(QWidget):
         line = QHBoxLayout()
         line.addWidget(badge(tr("● Existe : à mettre à jour") if exists else tr("● À préparer"),
                              "warn" if exists else "todo"))
-        line.addWidget(label(tr("{n} cinémas · {w} avec mur d'images · {a} calculés automatiquement",
-                                n=len(reg.cinemas), w=len(walls), a=len(autos)), "muted"))
+        found = reg.countries()
+        info = tr("{n} cinémas · {w} avec mur d'images · {a} calculés automatiquement",
+                  n=len(reg.cinemas), w=len(walls), a=len(autos))
+        if len(found) > 1:
+            info += " · " + tr("{n} pays", n=len(found))
+        info_label = label(info, "muted")
+        info_label.setToolTip(countries.names(found, 20))
+        line.addWidget(info_label)
         line.addStretch(1)
         card.lay.addLayout(line)
 
@@ -389,7 +396,8 @@ class HomePage(QWidget):
             items.append(("crit", tr("Clé d'API manquante"), tr("indispensable pour récupérer les séances"),
                           tr("Ajouter"), self.open_settings.emit))
         walls = [c for c in reg.cinemas if c.has_wall]
-        unlinked = [c for c in walls if c.mode == "auto" and not c.api_id]
+        unlinked = [c for c in walls if c.mode == "auto" and not c.api_id
+                    and countries.is_covered(reg.country_of(c))]
         autos = [c for c in walls if c.is_auto]
         if walls:
             if unlinked:
@@ -399,6 +407,14 @@ class HomePage(QWidget):
             else:
                 items.append(("ok", tr("{n} cinémas reliés au service", n=len(autos)),
                               tr("{m} en saisie manuelle", m=len(walls) - len(autos)), None, None))
+        linkable = [c for c in walls if not c.api_id and c.mode != "auto"
+                    and countries.is_covered(reg.country_of(c))]
+        if linkable:
+            items.append(("warn", tr("{n} cinéma(s) en saisie manuelle pourraient être calculés automatiquement",
+                                     n=len(linkable)),
+                          tr("pays couvert par le service : {v}", v=countries.names(
+                              sorted({reg.country_of(c) for c in linkable})))
+                          , tr("Voir"), self.go_cinemas.emit))
         ambiguous = [c for c in autos if c.room_warning]
         for c in ambiguous[:2]:
             items.append(("warn", tr("{name} : salle Dolby à préciser", name=c.name),

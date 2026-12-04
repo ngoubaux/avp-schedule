@@ -701,3 +701,29 @@ EN.update({
         "Look for other posters ({n} film(s), up to {r} requests)",
     "{n} autre(s) affiche(s) trouvée(s)": "{n} other poster(s) found",
 })
+EN.update({
+    "Une région = un classeur Excel, ses sections (titres de blocs dans la feuille, ex. « EMEA », « USA ») et leurs cinémas, qui peuvent être de plusieurs pays : le pays de chaque cinéma se règle dans l'onglet Cinémas (il est deviné d'après son site). Le pays par défaut sert à chercher un nouveau cinéma. Le début de semaine (mercredi, jeudi…) et les sections sont repris du classeur quand vous le choisissez.":
+        "A region = one Excel workbook, its sections (block titles in the sheet, e.g. “EMEA”, “USA”) and their cinemas, which can be in several countries: each cinema's country is set in the Cinemas tab (it is guessed from its website). The default country is used to search for a new cinema. The week start (Wednesday, Thursday…) and the sections are read from the workbook when you choose it.",
+    "Pays par défaut": "Default country",
+    "Pays des cinémas": "Cinemas' countries",
+    "Pays": "Country",
+    "Pays non couvert par le service des séances : saisie manuelle": "Country not covered by the showtimes service: manual entry",
+    "{n} cinéma(s) en saisie manuelle pourraient être calculés automatiquement": "{n} manually entered cinema(s) could be calculated automatically",
+    "pays couvert par le service : {v}": "country covered by the service: {v}",
+    "Voir": "View",
+    "Pays du cinéma : recherche dans le service des séances et jour de début de sa semaine de cinéma":
+        "Cinema's country: search in the showtimes service and first day of its cinema week",
+    "{country} n'est pas couvert par le service des séances : ce cinéma reste en saisie manuelle. Chercher quand même dans un pays couvert ?":
+        "{country} is not covered by the showtimes service: this cinema stays in manual entry. Search in a covered country anyway?",
+    "Tous les pays": "All countries",
+    " · non couvert par le service des séances": " · not covered by the showtimes service",
+    "{n} pays": "{n} countries",
+    "Autriche": "Austria", "Belgique": "Belgium", "Suisse": "Switzerland", "Pays-Bas": "Netherlands",
+    "Luxembourg": "Luxembourg", "Irlande": "Ireland", "Italie": "Italy", "Espagne": "Spain",
+    "Portugal": "Portugal", "Danemark": "Denmark", "Suède": "Sweden", "Norvège": "Norway",
+    "Finlande": "Finland", "Pologne": "Poland", "Tchéquie": "Czechia", "Canada": "Canada",
+    "Mexique": "Mexico", "Nouvelle-Zélande": "New Zealand", "Émirats arabes unis": "United Arab Emirates",
+    "Arabie saoudite": "Saudi Arabia", "Qatar": "Qatar", "Koweït": "Kuwait", "Bahreïn": "Bahrain",
+    "Oman": "Oman", "Liban": "Lebanon", "Égypte": "Egypt", "Turquie": "Turkey", "Chine": "China",
+    "Japon": "Japan", "Corée du Sud": "South Korea", "Inde": "India",
+})
