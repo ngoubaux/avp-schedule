@@ -688,3 +688,16 @@ EN.update({
     "Semaine de cinéma : à partir du {weekday} (feuille : {sheet})":
         "Cinema week: from {weekday} (sheet: {sheet})",
 })
+EN.update({
+    "Les affiches sont bloquées par le réseau de l'entreprise (filtrage des sites). Demandez au service informatique d'autoriser : {hosts}.":
+        "Posters are blocked by the company network (website filtering). Ask IT to allow: {hosts}.",
+    "Les affiches ne peuvent pas être téléchargées : le certificat du réseau de l'entreprise n'est pas reconnu ({hosts}).":
+        "Posters cannot be downloaded: the company network certificate is not recognised ({hosts}).",
+    "Les affiches ne peuvent pas être téléchargées : pas de connexion aux sites d'images ({hosts}).":
+        "Posters cannot be downloaded: no connection to the image websites ({hosts}).",
+    "Certains sites refusent de fournir l'affiche ({hosts}).": "Some websites refuse to provide the poster ({hosts}).",
+    "{n} film(s) sans affiche.": "{n} film(s) without a poster.",
+    "Chercher d'autres affiches ({n} film(s), jusqu'à {r} requêtes)":
+        "Look for other posters ({n} film(s), up to {r} requests)",
+    "{n} autre(s) affiche(s) trouvée(s)": "{n} other poster(s) found",
+})

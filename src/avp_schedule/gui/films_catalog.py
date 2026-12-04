@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import logging
+from urllib.parse import urlsplit
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox,
@@ -17,11 +20,31 @@ from .. import posters
 from ..config.settings import FilmEntry
 from ..domain.content import title_key
 from ..i18n import is_english, tr
-from .common import run_task
+from .common import run_task, show_error
 from .films_panel import GENRES_EN, short_text
 from .home import clear
 from .planning import content_color
-from .widgets import Card, EmptyState, PosterTile, label, toast
+from .widgets import Card, EmptyState, PosterTile, button, label, toast
+
+
+log = logging.getLogger(__name__)
+
+
+def poster_problem_text() -> str | None:
+    """Pourquoi les affiches ne s'affichent pas, en clair (None si tout va bien)."""
+    reason = posters.failure_summary()
+    if not reason:
+        return None
+    hosts = ", ".join(sorted({urlsplit(u).netloc for u in posters.failures}))
+    texts = {
+        "proxy": tr("Les affiches sont bloquées par le réseau de l'entreprise (filtrage des sites). "
+                    "Demandez au service informatique d'autoriser : {hosts}.", hosts=hosts),
+        "certificate": tr("Les affiches ne peuvent pas être téléchargées : le certificat du réseau de "
+                          "l'entreprise n'est pas reconnu ({hosts}).", hosts=hosts),
+        "network": tr("Les affiches ne peuvent pas être téléchargées : pas de connexion aux sites "
+                      "d'images ({hosts}).", hosts=hosts),
+    }
+    return texts.get(reason) or tr("Certains sites refusent de fournir l'affiche ({hosts}).", hosts=hosts)
 
 
 class FilmsCatalogPage(QWidget):
@@ -48,6 +71,16 @@ class FilmsCatalogPage(QWidget):
         self.search.textChanged.connect(lambda _t: self._fill())
         head.addWidget(self.search, 0, Qt.AlignVCenter)
         outer.addLayout(head)
+        self.problem = Card(kind="soft", margins=(14, 10, 14, 10))
+        prow = QHBoxLayout()
+        self.problem_text = label("", "muted", wrap=True)
+        prow.addWidget(self.problem_text, 1)
+        self.find_btn = button("", "link", "search")
+        self.find_btn.clicked.connect(self._find_posters)
+        prow.addWidget(self.find_btn)
+        self.problem.lay.addLayout(prow)
+        self.problem.hide()
+        outer.addWidget(self.problem)
         outer.addWidget(label(tr("Changer la vidéo d'un film ici vaut pour les prochaines semaines ; "
                                  "les feuilles déjà enregistrées ne sont pas modifiées."), "faint", wrap=True))
         scroll = QScrollArea()
@@ -98,7 +131,9 @@ class FilmsCatalogPage(QWidget):
         for col in range(3):
             self.grid.setColumnStretch(col, 1 if col < cols else 0)
         if missing:
-            run_task(posters.fetch_many, missing, on_done=self._posters_ready, on_error=lambda _e: None)
+            run_task(posters.fetch_many, missing, alternates=posters.alternates_of(e for _, e in items),
+                     on_done=self._posters_ready, on_error=lambda _e: None)
+        self._show_problem()
 
     def _columns(self) -> int:
         return max(1, min(3, (self.width() - 56) // 460))
@@ -113,11 +148,12 @@ class FilmsCatalogPage(QWidget):
         card = Card(margins=(12, 12, 16, 12))
         row = QHBoxLayout()
         row.setSpacing(14)
-        data = posters.cached(e.poster_url) if e.poster_url else None
+        url = posters.best_url(e)
+        data = posters.cached(url)
         tile = PosterTile(e.sheet_title, content_color(e.content, library), data)
-        if e.poster_url and not data:
-            missing.append(e.poster_url)
-            self._tiles.append((tile, e.poster_url))
+        if url and not data:
+            missing.append(url)
+            self._tiles.append((tile, url))
         row.addWidget(tile, 0, Qt.AlignTop)
         text = QVBoxLayout()
         text.setSpacing(4)
@@ -165,3 +201,77 @@ class FilmsCatalogPage(QWidget):
                     tile.set_poster(data[url])
                 except RuntimeError:
                     pass
+        self._show_problem()
+
+    # -- affiches introuvables : expliquer, et proposer d'autres affiches --
+    def _without_poster(self) -> list[FilmEntry]:
+        """Films sans affiche affichable, pour lesquels la fiche anglaise peut en donner une."""
+        out = []
+        for e in self.state.catalog.films.values():
+            url = posters.best_url(e)
+            if url and posters.cached(url):
+                continue
+            if e.tmdb_id and not e.poster_alt:
+                out.append(e)
+        return out
+
+    def _show_problem(self) -> None:
+        reason = posters.failure_summary()
+        todo = self._without_poster()
+        if reason:
+            text = poster_problem_text()
+        elif todo:
+            text = tr("{n} film(s) sans affiche.", n=len(todo))
+        else:
+            self.problem.hide()
+            return
+        self.problem_text.setText(text)
+        self.find_btn.setVisible(bool(todo))
+        self.find_btn.setText(tr("Chercher d'autres affiches ({n} film(s), jusqu'à {r} requêtes)",
+                                 n=len(todo), r=3 * len(todo)))
+        self.problem.show()
+
+    def _find_posters(self) -> None:
+        todo = self._without_poster()
+        if not todo:
+            return
+        self.find_btn.setEnabled(False)
+        state = self.state
+
+        def job():
+            client = state.client()
+            found = 0
+            try:
+                for e in todo:
+                    try:
+                        row = client.english_movie(e.tmdb_id)
+                    except Exception:  # noqa: BLE001 — au mieux
+                        log.info("Fiche anglaise indisponible pour %s", e.sheet_title, exc_info=True)
+                        continue
+                    url = (row or {}).get("posterUrl")
+                    if url and url != e.poster_url:
+                        if e.poster_url:
+                            e.poster_alt = url
+                        else:
+                            e.poster_url = url
+                        found += 1
+                    elif e.poster_url:
+                        e.poster_alt = e.poster_url  # rien de mieux : ne plus redemander
+                return found, client.quota
+            finally:
+                client.close()
+
+        def done(result):
+            found, quota = result
+            state.note_success(quota)
+            state.catalog.save()
+            self.find_btn.setEnabled(True)
+            toast(self, tr("{n} autre(s) affiche(s) trouvée(s)", n=found), "ok" if found else "warn")
+            self._fill()
+
+        def failed(err):
+            self.find_btn.setEnabled(True)
+            state.note_error(err)
+            show_error(self, err)
+
+        run_task(job, on_done=done, on_error=failed)

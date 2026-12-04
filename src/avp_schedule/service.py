@@ -111,6 +111,7 @@ def _film_info(movie: dict, key: str, config: AppConfig, catalog: FilmCatalog) -
     if known:
         info.synopsis_en, info.title_en = known.synopsis_en, known.title_en
         info.poster_url = info.poster_url or known.poster_url
+        info.poster_alt = known.poster_alt if known.poster_alt != info.poster_url else known.poster_url
         info.sheet_title = known.sheet_title
         info.content = known.content
         info.suggested_content = known.content
@@ -328,7 +329,7 @@ def remember_films(plan: WeekPlan, catalog: FilmCatalog) -> None:
             catalog.remember(
                 key,
                 FilmEntry(sheet_title=f.sheet_title, content=f.content, tmdb_id=f.tmdb_id,
-                          custom_video=f.content == "Custom", poster_url=f.poster_url,
+                          custom_video=f.content == "Custom", poster_url=f.poster_url, poster_alt=f.poster_alt,
                           synopsis=f.synopsis, synopsis_en=f.synopsis_en, title_en=f.title_en,
                           genres=list(f.genres), year=f.year, duration_min=f.duration_min,
                           director=f.director),
@@ -360,7 +361,11 @@ def enrich_english(plan: WeekPlan, client, catalog: FilmCatalog, limit: int = 20
         if row:
             f.synopsis_en = row.get("synopsis") or f.synopsis_en
             f.title_en = row.get("title") or f.title_en
-            f.poster_url = f.poster_url or row.get("posterUrl")
+            other = row.get("posterUrl")
+            if not f.poster_url:
+                f.poster_url = other
+            elif other and other != f.poster_url:
+                f.poster_alt = other
             done += 1
     return done
 

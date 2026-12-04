@@ -305,21 +305,24 @@ class HomePage(QWidget):
             prow = QHBoxLayout()
             prow.setSpacing(12)
             self._posters = []
-            urls = []
+            urls, entries = [], []
             library = self.state.config.contents
             for film in last.films[:6]:
                 entry = self.state.catalog.entry_for_title(film)
                 content = entry.content if entry else self._content_of(film)
-                tile = PosterTile(film, content_color(content, library),
-                                  posters.cached(entry.poster_url) if entry and entry.poster_url else None)
-                self._posters.append((tile, entry.poster_url if entry else None))
-                if entry and entry.poster_url and not posters.cached(entry.poster_url):
-                    urls.append(entry.poster_url)
+                url = posters.best_url(entry) if entry else None
+                tile = PosterTile(film, content_color(content, library), posters.cached(url))
+                self._posters.append((tile, url))
+                if url and not posters.cached(url):
+                    urls.append(url)
+                    if entry:
+                        entries.append(entry)
                 prow.addWidget(tile)
             prow.addStretch(1)
             card.lay.addLayout(prow)
             if urls:
-                run_task(posters.fetch_many, urls, on_done=self._posters_ready, on_error=lambda _e: None)
+                run_task(posters.fetch_many, urls, alternates=posters.alternates_of(entries),
+                         on_done=self._posters_ready, on_error=lambda _e: None)
 
         stats = QHBoxLayout()
         stats.setSpacing(12)

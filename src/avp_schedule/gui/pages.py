@@ -30,13 +30,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .. import __version__, net, service
+from .. import __version__, net, posters, service
 from ..api.client import REQUESTS_PER_CINEMA_FREE
 from ..config.settings import COUNTRIES
 from ..domain.models import FilmInfo
 from ..domain.week import day_label, week_label, week_start_for
 from ..excel import reader
 from .common import Page, primary_button, run_task, show_error
+from .films_catalog import poster_problem_text
 from .theme import tokens
 from .widgets import button, toast
 from .state import AppState
@@ -195,9 +196,10 @@ def _download_posters(films, timeout: float = 6.0) -> dict[str, bytes]:
     """Affiches des films, par clé de film (cache disque, au mieux)."""
     from .. import posters
 
-    films = [f for f in films if f.poster_url]
-    data = posters.fetch_many([f.poster_url for f in films], timeout=timeout)
-    return {f.key: data[f.poster_url] for f in films if f.poster_url in data}
+    films = [f for f in films if posters.best_url(f)]
+    data = posters.fetch_many([posters.best_url(f) for f in films], timeout=timeout,
+                              alternates=posters.alternates_of(films))
+    return {f.key: data[posters.best_url(f)] for f in films if posters.best_url(f) in data}
 
 
 # =============================================================================
@@ -351,9 +353,12 @@ class FilmsPage(Page):
             lay.addWidget(QLabel(tr("Aucune séance Dolby Cinema cette semaine : rien à choisir.")))
         lay.addStretch(1)
         self.scroll.setWidget(holder)
-        self.info.setText(
-            tr("{v} nouveau{v2} film{v3} à vérifier, {v4} déjà connu{v5}.", v=len(new), v2='x' if len(new) > 1 else '', v3='s' if len(new) > 1 else '', v4=len(known), v5='s' if len(known) > 1 else '')
-        )
+        info = tr("{v} nouveau{v2} film{v3} à vérifier, {v4} déjà connu{v5}.", v=len(new), v2='x' if len(new) > 1 else '', v3='s' if len(new) > 1 else '', v4=len(known), v5='s' if len(known) > 1 else '')
+        missing = [f for f in new if posters.best_url(f) and f.key not in self.state.posters]
+        problem = poster_problem_text() if missing else None
+        if problem:
+            info += "<br><span style='color:gray'>" + problem + "</span>"
+        self.info.setText(info)
         self._check()
 
     def _check(self) -> None:

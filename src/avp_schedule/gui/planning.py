@@ -619,8 +619,8 @@ class PlanningPage(Page):
         self.films_strip.set_posters({u: d for u, d in ready.items() if d})
         missing = [u for u, d in ready.items() if not d]
         if missing:
-            run_task(posters.fetch_many, missing, on_done=self.films_strip.set_posters,
-                     on_error=lambda _e: None)
+            run_task(posters.fetch_many, missing, alternates=posters.alternates_of(self.films),
+                     on_done=self.films_strip.set_posters, on_error=lambda _e: None)
 
     def _film_clicked(self, title: str) -> None:
         self.search.setText("" if self.search.text() == title else title)
@@ -691,7 +691,8 @@ def export_pdf(view: WeekView, path: Path, library: list[str], films=None) -> in
     if films:
         from .. import posters as poster_cache
 
-        images = poster_cache.fetch_many([s.poster_url for s in films if s.poster_url])
+        images = poster_cache.fetch_many([s.poster_url for s in films if s.poster_url],
+                                         alternates=poster_cache.alternates_of(films))
         per_page = 8
         for i in range(0, len(films), per_page):
             if pages:

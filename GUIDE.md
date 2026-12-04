@@ -453,6 +453,22 @@ Dans **Paramètres → Général** :
   complet, l'accueil dit simplement « Bonjour ». Corrigez le prénom ici s'il est mal deviné,
   ou effacez-le pour ne plus l'afficher. Il reste sur l'ordinateur et n'est envoyé nulle part.
 
+## Les affiches ne s'affichent pas ?
+
+Les affiches viennent des sites des cinémas ou de leurs hébergeurs d'images (Pathé, mk2, TMDB…),
+pas du service des séances. Quand une affiche manque :
+
+- l'écran **Films** explique pourquoi en haut de la page : réseau de l'entreprise qui filtre les
+  sites d'images (avec la liste des sites à faire autoriser par le service informatique),
+  certificat non reconnu, pas de connexion, ou site qui refuse de fournir l'image ;
+- le bouton **Chercher d'autres affiches** demande la fiche anglaise du film au service des
+  séances : son affiche vient souvent d'un autre site (jusqu'à 3 requêtes par film) ;
+- lors de la préparation d'une semaine, si l'affiche du cinéma est refusée, l'application essaie
+  automatiquement celle de la fiche anglaise.
+
+Une page d'erreur n'est jamais gardée à la place d'une affiche : dès que l'accès est rétabli,
+les affiches apparaissent.
+
 ## Langue : français ou anglais
 
 - **L'interface** s'affiche en français ou en anglais : **Paramètres → Général → Langue de

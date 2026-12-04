@@ -305,6 +305,7 @@ class FilmEntry(BaseModel):
     custom_video: bool = False
     # Fiche du film, pour l'écran Planning et le PDF (résumé en anglais quand il existe).
     poster_url: str | None = None
+    poster_alt: str | None = None  # autre affiche (fiche anglaise), si la première est refusée
     synopsis: str | None = None  # dans la langue du pays du cinéma
     synopsis_en: str | None = None
     title_en: str | None = None

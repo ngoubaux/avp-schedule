@@ -68,6 +68,7 @@ class FilmInfo:
     genres: list[str] = field(default_factory=list)
     synopsis: str | None = None
     poster_url: str | None = None
+    poster_alt: str | None = None  # autre affiche (fiche anglaise), si la première est refusée
     tmdb_id: int | None = None
     director: str | None = None
     synopsis_en: str | None = None  # version anglaise (fiche du même film côté US / UK)

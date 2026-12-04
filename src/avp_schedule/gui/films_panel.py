@@ -31,6 +31,7 @@ class FilmSummary:
     title: str
     content: str | None
     poster_url: str | None = None
+    poster_alt: str | None = None
     description: str = ""
     description_en: str = ""
     year: int | None = None
@@ -82,6 +83,7 @@ def summaries(view, catalog, plan=None) -> list[FilmSummary]:
             src = f or e
             if src is not None:
                 s.poster_url = getattr(src, "poster_url", None)
+                s.poster_alt = getattr(src, "poster_alt", None)
                 s.description = getattr(src, "synopsis", None) or ""
                 s.description_en = getattr(src, "synopsis_en", None) or ""
                 s.year = getattr(src, "year", None)
@@ -89,11 +91,13 @@ def summaries(view, catalog, plan=None) -> list[FilmSummary]:
                 s.genres = tuple(getattr(src, "genres", None) or ())
             if e is not None:  # le catalogue complète un planning en préparation
                 s.poster_url = s.poster_url or e.poster_url
+                s.poster_alt = s.poster_alt or e.poster_alt
                 s.description = s.description or (e.synopsis or "")
                 s.description_en = s.description_en or (e.synopsis_en or "")
             by_key[k] = s
     for k, s in by_key.items():
         s.cinemas = len(cinemas.get(k, ()))
+        s.poster_url = s.poster_url or s.poster_alt
     return sorted(by_key.values(), key=lambda s: (-s.cinemas, s.title.casefold()))
 
 
