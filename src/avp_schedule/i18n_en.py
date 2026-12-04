@@ -679,3 +679,12 @@ EN.update({
 EN["PDF créé : {name}"] = "PDF created: {name}"
 EN["Repris du compte de l'ordinateur. Corrigez-le, ou effacez-le pour un simple « Bonjour »."] = (
     "Taken from the computer account. Correct it, or clear it for a plain “Hello”.")
+EN.update({
+    "programme à partir du {day} pas encore publié (dans ce pays, la semaine de cinéma commence le {weekday}) : relancez la préparation quand il sera en ligne":
+        "schedule from {day} not published yet (in this country the cinema week starts on {weekday}): "
+        "run the preparation again once it is online",
+    "⏳  {name} : {n} séance{v} Dolby — programme à partir du {day} pas encore publié":
+        "⏳  {name}: {n} Dolby showtime{v} — schedule from {day} not published yet",
+    "Semaine de cinéma : à partir du {weekday} (feuille : {sheet})":
+        "Cinema week: from {weekday} (sheet: {sheet})",
+})

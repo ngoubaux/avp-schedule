@@ -323,3 +323,42 @@ def test_corporate_proxy_block_page_is_not_reported_as_a_bad_key():
     client = make_client(lambda req: httpx.Response(401, json={"error": {"code": "invalid_key"}}))
     with pytest.raises(ApiError, match="clé d'API est refusée"):
         client.check_key()
+
+
+def test_country_cinema_week_differs_from_sheet():
+    from datetime import date
+
+    from avp_schedule.domain.week import country_week_break, country_week_start
+
+    thu = date(2026, 11, 26)  # feuille du jeudi au mercredi (classeur US / Moyen-Orient / Europe)
+    assert country_week_start("US", 3) == 4 and country_week_start("DE", 3) == 3
+    assert country_week_start("XX", 3) == 3  # pays inconnu : semaine de la région
+    assert country_week_break(thu, 4) == 1  # États-Unis : nouvelle semaine dès le vendredi
+    assert country_week_break(thu, 3) is None  # Allemagne : même semaine que la feuille
+    assert country_week_break(date(2026, 12, 2), 4) == 2  # feuille du mercredi, Royaume-Uni
+
+
+def test_unpublished_next_country_week_is_flagged():
+    from datetime import date
+
+    from avp_schedule.config.settings import AppConfig, CinemaConfig, FilmCatalog, RegionConfig
+
+    thu = date(2026, 11, 26)
+    us = CinemaConfig(name="AMC Test", api_id="u1", country="US")
+    de = CinemaConfig(name="Kino Test", api_id="d1", country="DE")
+    region = RegionConfig(name="Europe et USA", country="DE", week_start_day=3, cinemas=[us, de])
+    cfg = AppConfig(regions=[region])
+    shows = {
+        # Seul le jeudi est publié côté américain : le programme du vendredi manque.
+        us.name: [ApiShowtime(datetime(2026, 11, 26, 19), "DOLBY", MOVIE_A, "m1")],
+        de.name: [ApiShowtime(datetime(2026, 11, 26, 19), "DOLBY", MOVIE_A, "m1")],
+    }
+    plan = service.build_week_plan(cfg, region, FilmCatalog(), thu, _fetcher(shows))
+    a, d = plan.cinemas
+    assert a.unpublished_from == date(2026, 11, 27)
+    assert any("pas encore publié" in w and "vendredi" in w for w in a.warnings)
+    assert d.unpublished_from is None  # semaine allemande alignée sur la feuille
+    # Programme américain publié : plus d'alerte.
+    shows[us.name].append(ApiShowtime(datetime(2026, 11, 28, 14), "DOLBY", MOVIE_A, "m1"))
+    plan = service.build_week_plan(cfg, region, FilmCatalog(), thu, _fetcher(shows))
+    assert plan.cinemas[0].unpublished_from is None

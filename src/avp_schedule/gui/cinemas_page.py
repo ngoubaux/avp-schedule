@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 
 from ..api.client import get_api_key
 from ..config.settings import AUTO, COUNTRIES, MANUAL, CinemaConfig
+from ..domain.week import country_week_start, weekday_name
 from ..i18n import tr
 from .home import clear
 from .links import edit_cinema_link
@@ -201,6 +202,12 @@ class CinemasPage(QWidget):
             else:
                 rooms = tr("Toutes les séances au format Dolby")
             card.lay.addWidget(label(rooms, "faint", wrap=True))
+        reg = self.state.region
+        start = country_week_start(c.country or reg.country, reg.week_start_day)
+        if c.has_wall and start != reg.week_start_day:
+            card.lay.addWidget(label(tr("Semaine de cinéma : à partir du {weekday} (feuille : {sheet})",
+                                        weekday=weekday_name(start),
+                                        sheet=weekday_name(reg.week_start_day)), "faint", wrap=True))
         site = label(c.url or tr("Aucun site renseigné"), "faint")
         site.setToolTip(c.url or "")
         site.setTextInteractionFlags(Qt.TextSelectableByMouse)

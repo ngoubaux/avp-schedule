@@ -8,6 +8,31 @@ from datetime import date, timedelta
 WEDNESDAY = 2  # date.weekday()
 
 
+# Jour de sortie des films (début de la semaine de cinéma) par pays : 0 = lundi.
+COUNTRY_WEEK_START = {
+    "FR": 2, "BE": 2, "LU": 2,                      # mercredi
+    "DE": 3, "AT": 3, "CH": 3, "NL": 3, "IT": 3, "DK": 3, "PT": 3,
+    "AU": 3, "NZ": 3,
+    "AE": 3, "SA": 3, "QA": 3, "KW": 3, "BH": 3, "OM": 3,  # jeudi
+    "GB": 4, "IE": 4, "US": 4, "CA": 4, "ES": 4, "SE": 4, "NO": 4, "FI": 4, "PL": 4,  # vendredi
+}
+
+
+def country_week_start(country: str | None, default: int) -> int:
+    """Premier jour de la semaine de cinéma d'un pays (celui de la région s'il est inconnu)."""
+    return COUNTRY_WEEK_START.get((country or "").upper(), default)
+
+
+def country_week_break(sheet_start: date, country_start: int) -> int | None:
+    """Indice (1 à 6) du jour de la feuille où commence la semaine de cinéma suivante du pays.
+
+    None quand la semaine du pays coïncide avec celle de la feuille. Exemple : feuille du jeudi
+    au mercredi, cinéma américain (semaine du vendredi) → 1, le vendredi.
+    """
+    i = (country_start - sheet_start.weekday()) % 7
+    return i or None
+
+
 def week_start_for(d: date, start_day: int = WEDNESDAY) -> date:
     """Le premier jour de la semaine de cinéma contenant ``d`` (``start_day`` : 0 = lundi)."""
     return d - timedelta(days=(d.weekday() - start_day) % 7)
@@ -95,3 +120,18 @@ def week_label(start: date) -> str:
     from ..i18n import is_english
 
     return english_label(start) if is_english() else french_label(start)
+
+
+FR_DAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+
+
+def weekday_name(weekday: int) -> str:
+    """« vendredi » / « Friday », dans la langue de l'interface."""
+    from ..i18n import is_english
+
+    return EN_DAYS[weekday] if is_english() else FR_DAYS[weekday]
+
+
+def day_label(d: date) -> str:
+    """« vendredi 4 » / « Friday 4 »."""
+    return f"{weekday_name(d.weekday())} {d.day}"

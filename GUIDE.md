@@ -223,6 +223,31 @@ La liste des cinémas de chaque section est reprise chaque semaine, dans le mêm
   retirer une section.
 - **Début de semaine** : chaque région a le sien (onglet **Régions**), par exemple mercredi pour
   la France et jeudi pour un autre classeur.
+
+### Semaines de cinéma différentes selon les pays
+
+Les films ne sortent pas le même jour partout : la **semaine de cinéma** commence le **mercredi**
+en France et en Belgique, le **jeudi** en Allemagne, aux Pays-Bas, en Autriche, en Australie et
+au Moyen-Orient, le **vendredi** aux États-Unis, au Royaume-Uni et en Irlande.
+
+La feuille, elle, garde **un seul découpage** : celui du classeur (par exemple du jeudi au
+mercredi pour le classeur US / Moyen-Orient / Europe). Pour un cinéma dont la semaine commence
+un autre jour, la feuille couvre donc la fin d'une semaine de cinéma et le début de la suivante.
+Un cinéma américain change ainsi de programme le **vendredi**, au milieu de la feuille.
+
+L'application en tient compte :
+- les horaires sont toujours pris **jour par jour**, sur les dates de la feuille, quel que soit
+  le pays ;
+- la fiche du cinéma (écran **Cinémas**) indique sa semaine de cinéma quand elle diffère de celle
+  de la feuille, par exemple « Semaine de cinéma : à partir du vendredi (feuille : jeudi) » ;
+- si le cinéma n'a **pas encore publié** le programme de sa nouvelle semaine, il est marqué ⏳ à
+  la récupération des séances, et l'aperçu le signale : « programme à partir du vendredi 27 pas
+  encore publié ». Les jours concernés ne sont pas laissés vides sans explication.
+  **Relancez la préparation** (ou **Mettre à jour la semaine**) quand le cinéma a mis son
+  programme en ligne. En général, c'est quelques jours avant le début de sa semaine. La mise à
+  jour ne coûte souvent qu'une requête, et les saisies de l'équipe sont conservées.
+
+Le pays d'un cinéma est celui choisi en le reliant au service (sinon celui de la région).
 - **Avance d'affichage** : une valeur générale (onglet **Général**), modifiable pour une région
   (onglet **Régions**) ou pour un cinéma (onglet **Cinémas**).
 

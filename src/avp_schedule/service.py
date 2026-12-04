@@ -18,7 +18,7 @@ from .config.settings import MANUAL, AppConfig, CinemaConfig, FilmCatalog, FilmE
 from .domain.content import suggest_content, title_key
 from .domain.models import CinemaPlan, FilmInfo, ManualRow, Showtime, WeekPlan
 from .domain.segments import plan_cinema_rows
-from .domain.week import detect_separator, week_start_for
+from .domain.week import country_week_break, country_week_start, day_label, detect_separator, weekday_name, week_start_for
 from .excel import reader, writer
 from .i18n import tr
 
@@ -215,10 +215,32 @@ def build_week_plan(
             if key not in plan.films:
                 plan.films[key] = _film_info(s.movie, key, config, catalog)
             cp.showtimes.append(Showtime(s.starts_at, key))
+        _check_country_week(cc, cp, plan, config, region)
         recompute_cinema(cp, plan, config, region)
     if progress:
         progress(total, total, "")
     return plan
+
+
+def _check_country_week(cc: CinemaConfig, cp: CinemaPlan, plan: WeekPlan, config: AppConfig,
+                        region: RegionConfig) -> None:
+    """Semaine de cinéma du pays décalée par rapport à la feuille (ex. feuille du jeudi, cinéma
+    américain dont la semaine commence le vendredi) : si le cinéma n'a encore publié aucune séance
+    à partir du début de sa nouvelle semaine, on le signale au lieu de laisser des jours vides.
+    """
+    start_day = country_week_start(cc.country or region.country, region.week_start_day)
+    brk = country_week_break(plan.week_start, start_day)
+    if brk is None or not cp.showtimes:
+        return
+    days = {((s.starts_at - timedelta(hours=config.day_cutoff_hour)).date() - plan.week_start).days
+            for s in cp.showtimes}
+    if any(d < brk for d in days) and not any(d >= brk for d in days):
+        first = plan.week_start + timedelta(days=brk)
+        cp.unpublished_from = first
+        cp.notes.append(tr(
+            "programme à partir du {day} pas encore publié (dans ce pays, la semaine de cinéma "
+            "commence le {weekday}) : relancez la préparation quand il sera en ligne",
+            day=day_label(first), weekday=weekday_name(start_day)))
 
 
 def recompute_cinema(cp: CinemaPlan, plan: WeekPlan, config: AppConfig, region: RegionConfig) -> None:

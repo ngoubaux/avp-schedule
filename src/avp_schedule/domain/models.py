@@ -98,6 +98,9 @@ class CinemaPlan:
     manual_rows: list[ManualRow] = field(default_factory=list)
     url: str | None = None  # site du cinéma, pour vérifier
     notes: list[str] = field(default_factory=list)  # remarques gardées lors d'un recalcul
+    # Semaine de cinéma du pays décalée par rapport à la feuille, et programme de la semaine
+    # suivante pas encore publié : premier jour concerné (date), sinon None.
+    unpublished_from: date | None = None
 
     @property
     def status(self) -> str:

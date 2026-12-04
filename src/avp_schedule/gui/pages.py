@@ -34,7 +34,7 @@ from .. import __version__, net, service
 from ..api.client import REQUESTS_PER_CINEMA_FREE
 from ..config.settings import COUNTRIES
 from ..domain.models import FilmInfo
-from ..domain.week import week_label, week_start_for
+from ..domain.week import day_label, week_label, week_start_for
 from ..excel import reader
 from .common import Page, primary_button, run_task, show_error
 from .theme import tokens
@@ -164,6 +164,10 @@ class FetchPage(Page):
                 n = len(c.showtimes)
                 room = f" — {', '.join(rooms.get(c.name) or [])}" if rooms.get(c.name) else ""
                 text, color = tr("✔  {name} : {n} séance{v} Dolby{room}", name=c.name, n=n, v='s' if n > 1 else '', room=room), t.ok
+                if c.unpublished_from:
+                    text = tr("⏳  {name} : {n} séance{v} Dolby — programme à partir du {day} pas encore publié",
+                              name=c.name, n=n, v='s' if n > 1 else '', day=day_label(c.unpublished_from))
+                    color = t.warn
             if c.url:
                 text += "   🔗"
             item = QListWidgetItem(text)
