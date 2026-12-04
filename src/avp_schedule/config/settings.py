@@ -10,6 +10,7 @@ de l'exécutable) :
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -336,6 +337,20 @@ class FilmEntry(BaseModel):
     director: str | None = None
 
 
+def similar_titles(a: str, b: str) -> bool:
+    """Deux clés de titres (``title_key``) presque identiques : une faute de frappe, pas une suite.
+
+    Les nombres doivent être les mêmes (« Part 1 » ≠ « Part 2 »).
+    """
+    import difflib
+
+    if not a or not b or a == b:
+        return a == b and bool(a)
+    if re.findall(r"\d+", a) != re.findall(r"\d+", b) or min(len(a), len(b)) < 8:
+        return False
+    return difflib.SequenceMatcher(None, a, b).ratio() >= 0.9
+
+
 class FilmCatalog(BaseModel):
     """Films déjà validés. Clé : ``tmdb:<id>`` ou ``movie:<id>``.
 
@@ -346,6 +361,9 @@ class FilmCatalog(BaseModel):
     films: dict[str, FilmEntry] = Field(default_factory=dict)
     history: dict[str, str] = Field(default_factory=dict)  # title_key → vidéo
     history_titles: dict[str, str] = Field(default_factory=dict)  # title_key → titre du classeur
+    # Fiches retrouvées d'après le seul titre (films saisis à la main dans le classeur) :
+    # title_key → fiche (``content`` vide). Une fiche sans ``tmdb_id`` ni affiche = introuvable.
+    lookups: dict[str, FilmEntry] = Field(default_factory=dict)
 
     def remember(self, key: str, entry: FilmEntry) -> None:
         self.films[key] = entry
@@ -353,12 +371,30 @@ class FilmCatalog(BaseModel):
         self.history_titles[title_key(entry.sheet_title)] = entry.sheet_title
 
     def entry_for_title(self, title: str) -> FilmEntry | None:
-        """Fiche d'un film d'après le titre écrit dans le classeur."""
+        """Fiche d'un film d'après le titre écrit dans le classeur.
+
+        Films validés d'abord, puis fiches retrouvées par le titre ; à défaut, un titre presque
+        identique (faute de frappe : « Sunrise in the Reaping » pour « Sunrise on the Reaping »).
+        """
         k = title_key(title)
+        if not k:
+            return None
         for e in self.films.values():
             if title_key(e.sheet_title) == k or (e.title_en and title_key(e.title_en) == k):
                 return e
+        found = self.lookups.get(k)
+        if found is not None and (found.tmdb_id or found.poster_url):
+            return found
+        for e in list(self.films.values()) + list(self.lookups.values()):
+            if not (e.tmdb_id or e.poster_url):
+                continue
+            if any(similar_titles(k, title_key(t)) for t in (e.sheet_title, e.title_en) if t):
+                return e
         return None
+
+    def looked_up(self, title: str) -> bool:
+        """Fiche déjà cherchée par le titre (trouvée ou non) : ne pas redépenser de requête."""
+        return title_key(title) in self.lookups
 
     def from_history(self, *titles: str | None) -> tuple[str, str] | None:
         """(titre du classeur, vidéo) d'un film déjà vu dans le classeur."""

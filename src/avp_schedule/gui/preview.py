@@ -38,7 +38,7 @@ from ..excel.writer import WorkbookChangedError
 from .common import DAY_HEADER, GREEN, NO_WALL, TO_CHECK as TO_CHECK_COLOR, Page, primary_button, run_task, show_error
 from .planning import TimelineWidget
 from .state import AppState
-from .widgets import button
+from .widgets import button, flow_row
 from ..i18n import tr
 
 NCOLS = 17  # A..Q
@@ -94,7 +94,7 @@ class PreviewPage(Page):
         self.refs: list[RowRef] = []
         self._filling = False
 
-        top = QHBoxLayout()
+        top_box, top = flow_row(spacing=8)
         top.addWidget(QLabel(tr("Avance d'affichage avant chaque séance :")))
         self.lead = QSpinBox()
         self.lead.setRange(0, 120)
@@ -105,7 +105,6 @@ class PreviewPage(Page):
         self.lead_note = QLabel()
         self.lead_note.setStyleSheet("color:gray")
         self.lead_note.setWordWrap(True)
-        top.addWidget(self.lead_note, 1)
         # Deux façons de voir la même semaine : la frise (par défaut) ou le tableau à corriger.
         self.view_group = QButtonGroup(self)
         self.timeline_btn = QPushButton(tr("Frise"))
@@ -117,7 +116,8 @@ class PreviewPage(Page):
             top.addWidget(b)
         self.timeline_btn.setChecked(True)
         self.view_group.idClicked.connect(self._show_view)
-        self.layout_.addLayout(top)
+        self.layout_.addWidget(top_box)
+        self.layout_.addWidget(self.lead_note)
 
         split = QSplitter(Qt.Horizontal)
         self.views = QStackedWidget()

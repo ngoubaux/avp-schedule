@@ -33,7 +33,7 @@ from ..domain.dashboard import estimate_requests, next_week, recent_weeks
 from ..domain.week import week_label, week_start_for
 from ..excel import reader
 from ..i18n import is_english, tr
-from .common import run_task, show_error
+from .common import look_up_films, run_task, show_error
 from .planning import content_color
 from .theme import tokens
 from .widgets import (
@@ -130,7 +130,7 @@ class HomePage(QWidget):
         hello = QVBoxLayout()
         hello.setSpacing(2)
         self.hello = label("", "h1")
-        self.subtitle = label("", "muted")
+        self.subtitle = label("", "muted", wrap=True)
         hello.addWidget(self.hello)
         hello.addWidget(self.subtitle)
         top.addLayout(hello, 1)
@@ -149,6 +149,7 @@ class HomePage(QWidget):
         self.file_icon = QLabel()
         fc.addWidget(self.file_icon)
         self.file_label = label("")
+        self.file_label.setMaximumWidth(260)
         fc.addWidget(self.file_label)
         change = button(tr("Changer"), "link")
         change.clicked.connect(self.choose_file)
@@ -204,7 +205,8 @@ class HomePage(QWidget):
         sheets = []
         if wb and wb.exists():
             self.file_icon.setPixmap(self._pix("check", t.ok))
-            self.file_label.setText(wb.name)
+            fm = self.file_label.fontMetrics()
+            self.file_label.setText(fm.elidedText(wb.name, Qt.ElideMiddle, 250))
             self.file_label.setToolTip(str(wb))
             try:
                 sheets = reader.week_sheets(reader.load_cached(wb))
@@ -273,7 +275,10 @@ class HomePage(QWidget):
             self.content.addWidget(card)
             self.content.addWidget(self._readiness())
             return
-        row = QHBoxLayout()
+        # Côte à côte sur un grand écran, l'une sous l'autre sinon (rien n'est coupé).
+        self._layout_key = self._layout_for()
+        wide = self._layout_key[0]
+        row = QHBoxLayout() if wide else QVBoxLayout()
         row.setSpacing(18)
         row.addWidget(self._hero(sheets), 3)
         row.addWidget(self._readiness(), 2)
@@ -314,9 +319,12 @@ class HomePage(QWidget):
             self._posters = []
             urls, entries = [], []
             library = self.state.config.contents
-            for film in last.films[:6]:
+            missing_fiche = []
+            for film in last.films[:self._layout_for()[1]]:
                 entry = self.state.catalog.entry_for_title(film)
-                content = entry.content if entry else self._content_of(film)
+                if entry is None:
+                    missing_fiche.append(film)
+                content = (entry.content if entry else None) or self._content_of(film)
                 url = posters.best_url(entry) if entry else None
                 tile = PosterTile(film, content_color(content, library), posters.cached(url))
                 self._posters.append((tile, url))
@@ -330,6 +338,8 @@ class HomePage(QWidget):
             if urls:
                 run_task(posters.fetch_many, urls, alternates=posters.alternates_of(entries),
                          on_done=self._posters_ready, on_error=lambda _e: None)
+            # Films saisis à la main : fiche retrouvée d'après le titre (une seule fois).
+            look_up_films(self.state, missing_fiche, on_done=lambda n: self._rebuild() if n else None)
 
         stats = QHBoxLayout()
         stats.setSpacing(12)
@@ -462,8 +472,7 @@ class HomePage(QWidget):
         grid = QGridLayout()
         grid.setSpacing(12)
         library = self.state.config.contents
-        cols = max(2, min(4, (self.width() - 100) // 250))
-        self._history_cols = cols
+        cols = self._layout_for()[2]
         for i, w in enumerate(recent_weeks(sheets, cols, library)):
             c = ClickCard(margins=(14, 12, 14, 12))
             c.setToolTip(tr("Ouvrir le planning de cette semaine"))
@@ -488,11 +497,21 @@ class HomePage(QWidget):
         card.lay.addLayout(grid)
         return card
 
+    def _layout_for(self) -> tuple[bool, int, int]:
+        """(accueil sur deux colonnes, nombre d'affiches, colonnes de l'historique) selon la largeur."""
+        width = self.width()
+        wide = width >= 1100
+        hero = (width - 56) * (3 / 5 if wide else 1) - 60
+        return wide, max(3, min(6, int(hero // 108))), max(2, min(4, (width - 100) // 250))
+
+    def _rebuild(self) -> None:
+        if getattr(self, "_sheets", None) is not None:
+            self._build(self._sheets)
+
     def resizeEvent(self, e) -> None:
         super().resizeEvent(e)
-        sheets = getattr(self, "_sheets", None)
-        if sheets and getattr(self, "_history_cols", None) != max(2, min(4, (self.width() - 100) // 250)):
-            self._build(sheets)
+        if getattr(self, "_sheets", None) and getattr(self, "_layout_key", None) != self._layout_for():
+            self._build(self._sheets)
 
     # ------------------------------------------------------------------ actions
     def selected_week(self) -> date:

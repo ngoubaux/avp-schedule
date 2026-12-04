@@ -25,7 +25,7 @@ from ..domain.week import country_week_start, weekday_name
 from ..i18n import tr
 from .home import clear
 from .links import edit_cinema_link
-from .widgets import Card, EmptyState, badge, button, label, toast
+from .widgets import Card, EmptyState, badge, button, flow_row, label, toast
 
 
 def cinema_status(c: CinemaConfig, covered: bool = True) -> tuple[str, str]:
@@ -76,7 +76,7 @@ class CinemasPage(QWidget):
         head.addWidget(organize, 0, Qt.AlignVCenter)
         outer.addLayout(head)
 
-        bar = QHBoxLayout()
+        bar_box, bar = flow_row(spacing=6)
         self.group = QButtonGroup(self)
         self.filter_buttons: dict[str, QPushButton] = {}
         for key in self.FILTERS:
@@ -89,7 +89,6 @@ class CinemasPage(QWidget):
             self.filter_buttons[key] = b
             bar.addWidget(b)
         self.filter_buttons["all"].setChecked(True)
-        bar.addStretch(1)
         self.country_filter = QComboBox()
         self.country_filter.currentIndexChanged.connect(lambda _i: self._fill())
         bar.addWidget(self.country_filter)
@@ -99,7 +98,7 @@ class CinemasPage(QWidget):
         self.search.setMinimumWidth(240)
         self.search.textChanged.connect(lambda _t: self._fill())
         bar.addWidget(self.search)
-        outer.addLayout(bar)
+        outer.addWidget(bar_box)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)

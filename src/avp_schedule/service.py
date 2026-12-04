@@ -380,6 +380,116 @@ def enrich_english(plan: WeekPlan, client, catalog: FilmCatalog, limit: int = 20
     return done
 
 
+def _best_movie(rows: list[dict], key: str) -> FilmEntry | None:
+    """La fiche qui correspond le mieux au titre ``key`` parmi les lignes du service."""
+    import difflib
+
+    import re
+
+    digits = re.findall(r"\d+", key)
+
+    def one(t: str | None) -> float:
+        k2 = title_key(t or "")
+        if not k2 or re.findall(r"\d+", k2) != digits:  # « Black Phone 2 » n'est pas « Black Phone »
+            return 0.0
+        r = difflib.SequenceMatcher(None, key, k2).ratio()
+        if len(key) >= 8 and k2.startswith(key + " "):  # « Chainsaw Man – Le Film : … »
+            r = max(r, 0.8)
+        return r
+
+    def score(r: dict) -> float:
+        # Le titre affiché compte un peu plus que le titre original (fiche dans la bonne langue).
+        return max(one(r.get("title")), one(r.get("originalTitle")), one(r.get("rawTitle"))) \
+            + 0.01 * one(r.get("title"))
+
+    scored = [(score(r), r) for r in rows]
+    # Un film identifié (TMDB) d'abord : on regroupe ses lignes (une par cinéma ou par pays).
+    by_tmdb: dict[int, list[tuple[float, dict]]] = {}
+    for sc, r in scored:
+        if r.get("tmdbId"):
+            by_tmdb.setdefault(r["tmdbId"], []).append((sc, r))
+    if by_tmdb:
+        tmdb, group = max(by_tmdb.items(), key=lambda kv: (max(s for s, _ in kv[1]), len(kv[1])))
+        if max(s for s, _ in group) >= 0.75:
+            group.sort(key=lambda sr: -sr[0])
+            best = group[0][1]
+            rows_ = [r for _, r in group]
+            tmdb_posters = [r.get("posterUrl") for r in rows_ if "image.tmdb.org" in (r.get("posterUrl") or "")]
+            # Affiche de la fiche la mieux assortie au titre (même langue) en premier.
+            other = [r.get("posterUrl") for r in rows_ if r.get("posterUrl")]
+            poster = tmdb_posters[0] if tmdb_posters else (other[0] if other else None)
+            alt = next((u for u in other if u != poster), None)
+            synopsis = next((r.get("synopsis") for r in rows_ if r.get("synopsis")), None)
+            genres = next((r.get("genres") for r in rows_ if r.get("genres")), None) or []
+            return FilmEntry(
+                sheet_title=best.get("title") or "", content="", tmdb_id=tmdb, poster_url=poster,
+                poster_alt=alt, synopsis=synopsis, title_en=best.get("title"), genres=list(genres),
+                year=next((r.get("year") for r in rows_ if r.get("year")), None),
+                duration_min=next((r.get("durationMin") for r in rows_ if r.get("durationMin")), None),
+                director=next((r.get("director") for r in rows_ if r.get("director")), None))
+    # Sinon une ligne de cinéma au titre quasi identique, pour son affiche.
+    near = [(sc, r) for sc, r in scored if sc >= 0.9 and r.get("posterUrl")]
+    if near:
+        r = max(near, key=lambda sr: sr[0])[1]
+        return FilmEntry(sheet_title=r.get("title") or "", content="", poster_url=r.get("posterUrl"),
+                         year=r.get("year"), duration_min=r.get("durationMin"))
+    return None
+
+
+def find_film(client, title: str) -> FilmEntry | None:
+    """Fiche d'un film d'après son seul titre (1 requête, 2 si le titre a une faute)."""
+    key = title_key(title)
+    if not key:
+        return None
+    words = key.split()
+    queries = [key]
+    if len(words) >= 3:
+        queries.append(" ".join(words[: max(2, (len(words) + 1) // 2)]))
+    for q in queries:
+        found = _best_movie(client.search_movies(q), key)
+        if found is not None:
+            return found
+    return None
+
+
+def find_films(client, titles, limit: int = 15) -> dict[str, FilmEntry]:
+    """Fiches (affiche, résumé) de films saisis à la main, d'après leur titre : {title_key: fiche}.
+
+    Un film introuvable a une fiche vide (ni ``tmdb_id`` ni affiche), pour ne pas le rechercher
+    à chaque fois. Ne modifie rien : le résultat est rangé par :func:`lookup_films` ou l'écran.
+    """
+    out: dict[str, FilmEntry] = {}
+    for title in list(dict.fromkeys(t for t in titles if t))[:limit]:
+        try:
+            entry = find_film(client, title)
+        except ApiError as e:
+            log.info("Fiche introuvable pour %s : %s", title, e.message)
+            if e.retryable and e.kind not in ("network", "key"):
+                continue
+            if not out:
+                raise
+            break  # quota épuisé, réseau : on garde ce qui est trouvé
+        if entry is None:
+            entry = FilmEntry(sheet_title=title, content="")
+        else:
+            entry.title_en = entry.title_en or entry.sheet_title
+            entry.sheet_title = title
+        out[title_key(title)] = entry
+    return out
+
+
+def lookup_films(client, catalog: FilmCatalog, titles, limit: int = 15) -> int:
+    """Cherche et range les fiches des films pas encore connus. Renvoie le nombre trouvé."""
+    found = find_films(client, films_to_look_up(catalog, titles), limit)
+    catalog.lookups.update(found)
+    return sum(1 for e in found.values() if e.tmdb_id or e.poster_url)
+
+
+def films_to_look_up(catalog: FilmCatalog, titles) -> list[str]:
+    """Titres dont on n'a encore ni fiche ni recherche."""
+    return [t for t in dict.fromkeys(titles) if t and not catalog.entry_for_title(t) and not catalog.looked_up(t)]
+
+
 def save_week(plan: WeekPlan, wb_path: Path, catalog: FilmCatalog) -> Path:
     """Sauvegarde le classeur, écrit la semaine, mémorise les films.
 

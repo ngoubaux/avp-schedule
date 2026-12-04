@@ -39,7 +39,7 @@ from ..excel import reader
 from .common import Page, primary_button, run_task, show_error
 from .films_catalog import poster_problem_text
 from .theme import tokens
-from .widgets import button, toast
+from .widgets import button, flow_row, toast
 from .state import AppState
 from ..i18n import is_english, tr
 
@@ -389,7 +389,7 @@ class DonePage(Page):
         f.setPointSizeF(f.pointSizeF() * 1.2)
         self.msg.setFont(f)
         self.layout_.addWidget(self.msg)
-        row = QHBoxLayout()
+        row_box, row = flow_row(spacing=8)
         self.plan_btn = button(tr("Voir le planning"), "primary", "calendar")
         self.plan_btn.clicked.connect(self.show_planning.emit)
         row.addWidget(self.plan_btn)
@@ -404,8 +404,7 @@ class DonePage(Page):
         self.undo = QPushButton(tr("Annuler la dernière écriture"))
         self.undo.clicked.connect(self._undo)
         row.addWidget(self.undo)
-        row.addStretch(1)
-        self.layout_.addLayout(row)
+        self.layout_.addWidget(row_box)
         self.layout_.addStretch(1)
         h = QPushButton(tr("Retour à l'accueil"))
         h.clicked.connect(self.home.emit)

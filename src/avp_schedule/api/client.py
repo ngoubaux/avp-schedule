@@ -214,6 +214,11 @@ class ApiCinemaClient:
                              json={"q": query, "country": country, "limit": limit})
         return [ApiCinema.from_api(c) for c in data.get("data", [])]
 
+    def search_movies(self, query: str, limit: int = 100) -> list[dict]:
+        """Lignes de films dont le titre contient ``query`` (tous pays : une ligne par cinéma ou chaîne)."""
+        data = self._request("GET", "/v1/movies", params={"q": query, "limit": limit})
+        return list(data.get("data") or [])
+
     def english_movie(self, tmdb_id: int) -> dict | None:
         """Fiche anglaise d'un film (titre, résumé, affiche), via sa ligne américaine ou britannique.
 

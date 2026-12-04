@@ -727,3 +727,32 @@ EN.update({
     "Oman": "Oman", "Liban": "Lebanon", "Égypte": "Egypt", "Turquie": "Turkey", "Chine": "China",
     "Japon": "Japan", "Corée du Sud": "South Korea", "Inde": "India",
 })
+
+# Écran Films : tous les films, fiches retrouvées d'après le titre
+EN.update({
+    "{n} films · {v} validés · {s} repris du classeur · {c} vidéos":
+        "{n} films · {v} approved · {s} from the workbook · {c} videos",
+    "Tous ({n})": "All ({n})",
+    "4 dernières semaines ({n})": "Last 4 weeks ({n})",
+    "Validés ({n})": "Approved ({n})",
+    "Repris du classeur ({n})": "From the workbook ({n})",
+    "Repris du classeur": "From the workbook",
+    "✓ Validé": "✓ Approved",
+    "Semaine dernière": "Last week",
+    "Il y a 2 semaines": "2 weeks ago",
+    "Il y a {n} semaines": "{n} weeks ago",
+    "Chercher les affiches ({n} film(s), jusqu'à {r} requêtes)":
+        "Find posters ({n} film(s), up to {r} requests)",
+    "Changer la vidéo d'un film ici vaut pour les prochaines semaines ; les feuilles déjà enregistrées ne "
+    "sont pas modifiées. Les films repris du classeur ont été saisis à la main : leur fiche est retrouvée "
+    "d'après le titre.":
+        "Changing a film's video here applies to the coming weeks; sheets already saved are not changed. "
+        "Films from the workbook were entered by hand: their details are found from the title.",
+    "Les films apparaissent ici dès que le classeur est choisi, ou que vous validez leur vidéo en préparant "
+    "une semaine. Vous pourrez ensuite changer leur vidéo à tout moment.":
+        "Films appear here as soon as the workbook is chosen, or when you approve their video while preparing "
+        "a week. You can then change their video at any time.",
+    "… et {n} autres : utilisez la recherche.": "… and {n} more: use the search.",
+    "{n} fiche(s) de film trouvée(s)": "{n} film detail(s) found",
+    "Fiche introuvable d'après ce titre.": "No details found for this title.",
+})

@@ -53,12 +53,12 @@ from ..i18n import is_english, tr
 from ..i18n_en import EN
 from .films_panel import FilmStrip, paint_films_page, pick_description, short_text, summaries
 from ..excel import reader
-from .common import Page, run_task, show_error
+from .common import Page, look_up_films, run_task, show_error
 from .links import edit_cinema_link
 from . import icons
 from .state import AppState
 from .theme import tokens
-from .widgets import button, toast
+from .widgets import button, flow_row, toast
 
 # Palette catégorielle validée (lisibilité, daltonisme) : une couleur par vidéo,
 # toujours la même, dans l'ordre de la bibliothèque par défaut.
@@ -448,21 +448,21 @@ class PlanningPage(Page):
         self.next_btn.clicked.connect(lambda: self._go(-1))
         self.week_label = QLabel()
         self.week_label.setProperty("role", "h3")
+        self.week_label.setWordWrap(True)
+        self.week_label.setAlignment(Qt.AlignCenter)
         nav.addWidget(self.prev_btn)
-        nav.addWidget(self.week_label, 1, Qt.AlignCenter)
+        nav.addWidget(self.week_label, 1)
         nav.addWidget(self.next_btn)
         lay.addLayout(nav)
 
         # Chiffres clés
-        chips = QHBoxLayout()
+        # (rangées qui passent à la ligne : la page tient dans une fenêtre étroite)
         self.chip_cinemas, self.chip_films, self.chip_manual, self.chip_check = (Chip() for _ in range(4))
-        for c in (self.chip_cinemas, self.chip_films, self.chip_manual, self.chip_check):
-            chips.addWidget(c)
-        chips.addStretch(1)
-        lay.addLayout(chips)
+        chips, _ = flow_row(self.chip_cinemas, self.chip_films, self.chip_manual, self.chip_check, spacing=10)
+        lay.addWidget(chips)
 
         # Vue, jour, recherche
-        tools = QHBoxLayout()
+        tools_box, tools = flow_row(spacing=6)
         self.mode_group = QButtonGroup(self)
         for i, (label, mode) in enumerate(((tr("Journée"), "day"), (tr("Semaine"), "week"))):
             b = QPushButton(label)
@@ -472,7 +472,6 @@ class PlanningPage(Page):
             b.clicked.connect(lambda _c=False, m=mode: self._set_mode(m))
             self.mode_group.addButton(b, i)
             tools.addWidget(b)
-        tools.addSpacing(16)
         self.day_group = QButtonGroup(self)
         self.day_buttons: list[QPushButton] = []
         for d in range(7):
@@ -483,14 +482,13 @@ class PlanningPage(Page):
             self.day_group.addButton(b, d)
             self.day_buttons.append(b)
             tools.addWidget(b)
-        tools.addStretch(1)
         self.search = QLineEdit()
         self.search.setPlaceholderText(tr("Rechercher un cinéma ou un film…"))
         self.search.setClearButtonEnabled(True)
-        self.search.setMinimumWidth(180)
+        self.search.setMinimumWidth(220)
         self.search.textChanged.connect(self._search)
         tools.addWidget(self.search)
-        lay.addLayout(tools)
+        lay.addWidget(tools_box)
 
         # Films de la semaine : affiches, vidéo du mur, court résumé
         self.films_strip = FilmStrip()
@@ -506,10 +504,9 @@ class PlanningPage(Page):
         lay.addWidget(self.scroll, 1)
 
         # Légende + actions
+        legend_box, self.legend = flow_row(spacing=14)
+        lay.addWidget(legend_box)
         bottom = QHBoxLayout()
-        self.legend = QHBoxLayout()
-        self.legend.setSpacing(14)
-        bottom.addLayout(self.legend)
         bottom.addStretch(1)
         back = QPushButton(tr("Retour"))
         back.clicked.connect(self.back.emit)
@@ -621,6 +618,9 @@ class PlanningPage(Page):
         if missing:
             run_task(posters.fetch_many, missing, alternates=posters.alternates_of(self.films),
                      on_done=self.films_strip.set_posters, on_error=lambda _e: None)
+        # Films saisis à la main dans le classeur : fiche retrouvée d'après le titre (une seule fois).
+        look_up_films(self.state, [f.title for f in self.films if not f.poster_url],
+                      on_done=lambda n: self._render() if n else None)
 
     def _film_clicked(self, title: str) -> None:
         self.search.setText("" if self.search.text() == title else title)

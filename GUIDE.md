@@ -18,13 +18,17 @@ La **barre de gauche** donne accès à tout, à tout moment :
 |---|---|
 | **Accueil** | La semaine à préparer, ce qui reste à régler, les semaines précédentes. |
 | **Planning** | Ce que le mur diffuse, cinéma par cinéma, avec export PDF. |
-| **Films** | Les films déjà validés et leur vidéo du mur, modifiable. |
+| **Films** | Tous les films du classeur et ceux validés, avec leur affiche et leur vidéo du mur, modifiable. |
 | **Cinémas** | Les cinémas de la région en fiches : relier, choisir la salle Dolby, corriger un lien. Une pastille ● indique le nombre de cinémas à régler. |
 | **Paramètres** | Clé d'API, régions, liste des cinémas, vidéos, apparence. |
 | **Guide d'utilisation** | Ce document. |
 
 En bas de la barre, une jauge montre les **requêtes restantes** cette semaine. Au démarrage,
 l'application rouvre le dernier écran utilisé (Accueil, Planning, Films ou Cinémas).
+
+Tous les écrans s'adaptent à la taille de la fenêtre : sur un petit écran (ordinateur portable,
+fenêtre réduite), l'accueil passe sur une seule colonne et les rangées de boutons passent à la
+ligne. Rien n'est coupé à droite ; faites défiler vers le bas si besoin.
 
 ### Raccourcis clavier
 
@@ -459,13 +463,35 @@ avec une pastille d'état : **Automatique**, **Saisie manuelle**, **À relier au
 
 ![Cinémas](docs/images/10-cinemas.png)
 
-## Les films déjà validés
+## Les films
 
-L'écran **Films** liste tous les films dont vous avez validé la vidéo, avec leur affiche, leurs
-genres et leur résumé. Changez la **vidéo du mur** d'un film dans sa liste : le choix vaut pour
-les prochaines semaines (les feuilles déjà enregistrées ne changent pas).
+L'écran **Films** liste **tous les films** :
 
-![Films validés](docs/images/11-films.png)
+- les films **validés** (✓), dont vous avez choisi la vidéo en préparant une semaine ;
+- les films **repris du classeur** : ceux saisis à la main dans les feuilles, pour les cinémas
+  en saisie manuelle par exemple.
+
+Les plus récents viennent d'abord : une pastille indique « Semaine dernière », « Il y a 2
+semaines »… Les filtres **Tous / 4 dernières semaines / Validés / Repris du classeur** et la
+recherche aident à retrouver un film.
+
+Changez la **vidéo du mur** d'un film dans sa liste : le choix vaut pour les prochaines semaines
+(les feuilles déjà enregistrées ne changent pas). Pour un film repris du classeur, cette vidéo
+sera proposée la prochaine fois qu'il est programmé.
+
+**Fiche des films saisis à la main.** Un film tapé dans le classeur n'a ni affiche ni résumé.
+L'application retrouve sa fiche d'après le **titre**, auprès du service des séances, même avec
+une petite faute de frappe (« Sunrise in the Reaping » pour « Sunrise on the Reaping ») ; une
+suite n'est jamais confondue avec le premier film (« Black Phone 2 » ≠ « The Black Phone »).
+
+- Cela se fait tout seul, en arrière-plan, pour les films de l'accueil, du planning et des
+  4 dernières semaines (écran Films).
+- Chaque film n'est cherché **qu'une seule fois**, même s'il est introuvable : 1 requête par film,
+  2 si le titre contient une faute.
+- Pour les films plus anciens, utilisez **Chercher les affiches** en haut de l'écran Films
+  (15 films à la fois ; le nombre de requêtes est indiqué sur le bouton).
+
+![Films](docs/images/11-films.png)
 
 ## Apparence : thème sombre, taille du texte, prénom
 
@@ -487,8 +513,11 @@ pas du service des séances. Quand une affiche manque :
 - l'écran **Films** explique pourquoi en haut de la page : réseau de l'entreprise qui filtre les
   sites d'images (avec la liste des sites à faire autoriser par le service informatique),
   certificat non reconnu, pas de connexion, ou site qui refuse de fournir l'image ;
-- le bouton **Chercher d'autres affiches** demande la fiche anglaise du film au service des
-  séances : son affiche vient souvent d'un autre site (jusqu'à 3 requêtes par film) ;
+- **film saisi à la main** dans le classeur : sa fiche, et donc son affiche, est retrouvée
+  d'après le titre (voir « Les films » plus haut) ;
+- le bouton **Chercher les affiches** retrouve la fiche des films saisis à la main et, pour un
+  film validé, demande sa fiche anglaise au service des séances : son affiche vient souvent d'un
+  autre site (jusqu'à 3 requêtes par film) ;
 - lors de la préparation d'une semaine, si l'affiche du cinéma est refusée, l'application essaie
   automatiquement celle de la fiche anglaise.
 

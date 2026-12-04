@@ -200,3 +200,58 @@ class Page(QWidget):
 
     def on_enter(self) -> None:  # appelé à l'affichage
         pass
+
+
+# --- Fiches des films saisis à la main ----------------------------------------------
+
+_looking_up: set[str] = set()
+
+
+def look_up_films(state, titles, on_done: Callable[[int], None] | None = None, limit: int = 15,
+                  on_error: Callable[[Exception], None] | None = None) -> int:
+    """Cherche en arrière-plan la fiche (affiche, résumé) des films encore inconnus.
+
+    Les films saisis à la main dans le classeur n'ont pas de fiche : on la retrouve d'après le
+    titre (1 à 2 requêtes par film, une seule fois). Renvoie le nombre de films cherchés.
+    """
+    from .. import service
+    from ..api.client import get_api_key
+
+    if not get_api_key():
+        return 0
+    todo = [t for t in service.films_to_look_up(state.catalog, titles)
+            if t not in _looking_up][:limit]
+    if not todo:
+        return 0
+    _looking_up.update(todo)
+
+    def job():
+        client = state.client()
+        try:
+            return service.find_films(client, todo, limit), client.quota
+        finally:
+            client.close()
+
+    def done(result):
+        found, quota = result
+        _looking_up.difference_update(todo)
+        state.catalog.lookups.update(found)
+        state.catalog.save()
+        state.note_success(quota)
+        if on_done:
+            try:
+                on_done(sum(1 for e in found.values() if e.tmdb_id or e.poster_url))
+            except RuntimeError:  # écran fermé entre-temps
+                pass
+
+    def failed(err):
+        _looking_up.difference_update(todo)
+        state.note_error(err)
+        if on_error:
+            try:
+                on_error(err)
+            except RuntimeError:
+                pass
+
+    run_task(job, on_done=done, on_error=failed)
+    return len(todo)
