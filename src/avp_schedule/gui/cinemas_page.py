@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -205,7 +206,7 @@ class CinemasPage(QWidget):
                     k = reg.country_of(c)
                     if k not in found:
                         found.append(k)
-                head = label(f"{sec.name}  ·  {countries.names(found, 6)}", "h3")
+                head = label(f"{sec.name}  ·  {countries.names(found, 6)}", "h3", wrap=True)
                 head.setContentsMargins(2, 10 if row else 0, 0, 0)
                 self.grid.addWidget(head, row, 0, 1, cols)
                 row += 1
@@ -216,7 +217,7 @@ class CinemasPage(QWidget):
             self.grid.setColumnStretch(col, 1 if col < cols else 0)
 
     def _columns(self) -> int:
-        return max(1, min(3, (self.width() - 56) // 380))
+        return max(1, min(3, (self.width() - 70) // 340))
 
     def resizeEvent(self, e) -> None:
         super().resizeEvent(e)
@@ -256,10 +257,12 @@ class CinemasPage(QWidget):
         site.setToolTip(c.url or "")
         site.setTextInteractionFlags(Qt.TextSelectableByMouse)
         site.setMaximumWidth(320)
+        site.setMinimumWidth(0)
+        site.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         card.lay.addWidget(site)
 
-        actions = QHBoxLayout()
-        actions.setSpacing(4)
+        # Rangées qui passent à la ligne : une fiche étroite n'est jamais coupée.
+        actions_box, actions = flow_row(spacing=4)
         if c.has_wall:
             if c.mode == AUTO and not c.api_id and covered:
                 b = button(tr("Relier…"), "link", "link")
@@ -277,15 +280,13 @@ class CinemasPage(QWidget):
             o = button(tr("Ouvrir"), "link")
             o.clicked.connect(lambda _c=False, u=c.url: QDesktopServices.openUrl(QUrl(u)))
             actions.addWidget(o)
-        actions.addStretch(1)
-        card.lay.addLayout(actions)
+        card.lay.addWidget(actions_box)
 
-        foot = QHBoxLayout()
+        foot_box, foot = flow_row(spacing=10)
         wall = QCheckBox(tr("Mur d'images"))
         wall.setChecked(c.has_wall)
         wall.toggled.connect(lambda on, cc=c: self._set(cc, has_wall=on))
         foot.addWidget(wall)
-        foot.addStretch(1)
         from .settings_dialog import country_combo
 
         pick = country_combo(reg, c, on_change=lambda: self._saved())
@@ -299,7 +300,7 @@ class CinemasPage(QWidget):
                 m = button(tr("Passer en automatique"), "link")
                 m.clicked.connect(lambda _c=False, cc=c: self._to_auto(cc))
             foot.addWidget(m)
-        card.lay.addLayout(foot)
+        card.lay.addWidget(foot_box)
         return card
 
     # ------------------------------------------------------------------ actions
